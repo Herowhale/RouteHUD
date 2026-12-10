@@ -1,0 +1,22 @@
+# Dependencies & build artifacts
+node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+
+# Runtime state, logs, backups, local configs
+*.log
+*.tmp
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*backup*
+state.json
+state.json.*
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

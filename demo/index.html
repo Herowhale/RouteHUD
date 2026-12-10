@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RouteHUD — 路由抬头显示与可视化应用分流</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --sidebar: #0f131c;
+      --panel: #141925;
+      --panel2: #1b2232;
+      --border: #232c40;
+      --text: #eef2f9;
+      --muted: #8492a8;
+      --accent: #4f8cff;
+      --accent-glow: rgba(79, 140, 255, 0.22);
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 232px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 12px;
+      flex-shrink: 0;
+    }
+    .logo-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .logo-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #22c55e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(59, 130, 246, 0.35);
+      flex-shrink: 0;
+    }
+    .logo-title { font-size: 16px; font-weight: 800; letter-spacing: 0.3px; }
+    .logo-ver { font-size: 10.5px; color: var(--muted); }
+
+    .nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    .nav-btn.active {
+      background: rgba(79, 140, 255, 0.14);
+      border-color: rgba(79, 140, 255, 0.32);
+      color: #fff;
+      font-weight: 600;
+    }
+    .nav-badge {
+      margin-left: auto;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: var(--panel2);
+      color: var(--muted);
+    }
+
+    .side-footer {
+      margin-top: 12px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .side-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; margin-top: 5px; color: var(--muted); }
+    .side-row:first-child { margin-top: 0; color: var(--text); font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 24px 13px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 19, 28, 0.65);
+    }
+    .page-title { font-size: 17px; font-weight: 700; }
+    .page-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+    .page-body { flex: 1; overflow: auto; padding: 18px 24px 28px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1080px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card {
+      background: linear-gradient(180deg, #161c2a, #121722);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+    }
+    .stat-label { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .stat-val { font-size: 17px; font-weight: 700; margin-top: 5px; letter-spacing: 0.2px; }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .seg {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .seg button.active { background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 2px 10px var(--accent-glow); }
+
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .input, .select {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--accent); }
+    .select { min-width: 185px; max-width: 260px; background: var(--bg); cursor: pointer; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); background: #222b40; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn.sm { padding: 4px 9px; font-size: 11.5px; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+    }
+    .table-wrap table { min-width: 760px; }
+    .purity-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #1b2232;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin: 12px 0 4px;
+    }
+    .purity-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .nav-ico { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.85; }
+    .nav-btn.active .nav-ico { opacity: 1; color: #93c5fd; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #263147; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4c6e; }
+    @media (max-width: 820px) {
+      .sidebar { width: 176px; padding: 12px 8px; }
+      .page-body { padding: 14px 14px 24px; }
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 11.5px;
+      padding: 11px 14px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 11px 14px; border-bottom: 1px solid rgba(35, 44, 64, 0.7); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(79, 140, 255, 0.045); }
+
+    .app-title { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 7px; }
+    .proc-tag { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; font-weight: 400; }
+    .sub-line { font-size: 11px; color: var(--muted); max-width: 290px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--panel2);
+      border: 1px solid var(--border);
+    }
+    .badge.direct { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.38); color: #86efac; }
+    .badge.proxy { background: rgba(79,140,255,0.14); border-color: rgba(79,140,255,0.38); color: #93c5fd; }
+    .badge.warn { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.4); color: #fcd34d; }
+    .badge.leak { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+
+    .cards-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 1150px) { .cards-3 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 900px) { .cards-2, .cards-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 17px;
+    }
+    .card.active-card {
+      border-color: rgba(79, 140, 255, 0.65);
+      box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.25);
+    }
+    .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .card-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+    .kv { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kv-k { font-size: 11px; color: var(--muted); }
+    .kv-v { font-size: 13px; font-weight: 600; margin-top: 2px; word-break: break-all; }
+
+    pre {
+      background: #080a0f;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      max-height: 260px;
+      overflow: auto;
+      margin-top: 10px;
+    }
+
+    .banner {
+      margin-bottom: 14px;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid rgba(245,158,11,0.42);
+      background: rgba(245,158,11,0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .banner.err { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.09); }
+    .empty { text-align: center; padding: 52px 20px; color: var(--muted); }
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: var(--panel2);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+      display: none;
+      z-index: 90;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo-wrap">
+      <div class="logo-icon">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="2.5" fill="#fff"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-title">RouteHUD</div>
+        <div class="logo-ver">v0.4 · Open Source</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-btn active" data-view="routes">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>实时分流</span>
+        <span class="nav-badge" id="navAppsCount">0</span>
+      </button>
+      <button class="nav-btn" data-view="nodes">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>兜底节点与测速</span>
+        <span class="nav-badge" id="navNodesCount">0</span>
+      </button>
+      <button class="nav-btn" data-view="ip">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>IPPure 纯净度</span>
+      </button>
+      <button class="nav-btn" data-view="clients">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span>多客户端接入</span>
+        <span class="nav-badge" id="navClientsCount">0</span>
+      </button>
+      <button class="nav-btn" data-view="export">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>规则导出与灵动岛</span>
+      </button>
+    </nav>
+
+    <div class="side-footer" id="sideStatus">
+      <div class="side-row"><span><span class="dot err"></span>连接中…</span></div>
+    </div>
+  </aside>
+
+  <div class="content">
+    <header class="page-header">
+      <div>
+        <div class="page-title" id="headerTitle">实时应用分流</div>
+        <div class="page-sub" id="headerSub">严格规则模式 · 已观测连接路由偏差监测 · 支持自定义兜底节点</div>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="modeRuleBtn" style="display:none" onclick="switchRuleMode()">切换为规则模式</button>
+        <button class="btn sm" onclick="checkIp(true)">IPPure 一键测纯净度</button>
+        <button class="btn sm" onclick="refreshAll()">刷新状态</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div id="globalBanner"></div>
+
+      <!-- VIEW 1: Real-time Per-App Routing -->
+      <section class="view active" id="view-routes">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">
+              <span>当前兜底出口 IP</span>
+              <span class="badge proxy" id="statEnvBadge">检测中</span>
+            </div>
+            <div class="stat-val" id="statIpVal" style="font-family:Consolas,monospace;cursor:pointer" title="点击复制">—</div>
+            <div class="stat-sub" id="statIpSub">等待 IPPure 检测…</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>活跃连接与流量</span><span>实时</span></div>
+            <div class="stat-val" id="statConnVal">0 条连接</div>
+            <div class="stat-sub" id="statTrafficSub">↑ 0 B · ↓ 0 B</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>已绑定策略</span><span id="statSlotTag">0 / 8 槽位</span></div>
+            <div class="stat-val" id="statBoundVal">0 个应用</div>
+            <div class="stat-sub" id="statBoundSub">固定直连与固定节点即时热刷新</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>泄漏与混合监测</span><span>严格模式</span></div>
+            <div class="stat-val" id="statLeakVal" style="color:var(--green)">0 异常</div>
+            <div class="stat-sub" id="statLeakSub">所有流量均按预期线路出站</div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="row">
+            <div class="seg" id="defaultModeSeg">
+              <button data-mode="proxy" class="active">默认走代理</button>
+              <button data-mode="direct">默认直连</button>
+            </div>
+            <div class="row" style="background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:3px 10px">
+              <span style="font-size:11.5px;color:var(--muted)">兜底节点:</span>
+              <select class="select" id="fallbackNodeSelect" style="border:none;background:transparent;padding:4px 4px;min-width:170px" onchange="changeFallbackNode(this.value)"></select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="seg" id="filterSeg">
+              <button data-f="all" class="active">全部 (0)</button>
+              <button data-f="bound">已绑定 (0)</button>
+              <button data-f="leak">异常 (0)</button>
+            </div>
+            <input class="input" id="searchInput" placeholder="搜索应用名 / 进程 / 域名…" style="width:175px" />
+            <input class="input" id="manualInput" placeholder="手动添加如 bilibili.exe" style="width:150px" />
+            <button class="btn" id="manualAddBtn">+ 直连</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="appsTableWrap"></div>
+      </section>
+
+      <!-- VIEW 2: Fallback Node Picker + Speedtest + Purity -->
+      <section class="view" id="view-nodes">
+        <div class="toolbar">
+          <div class="row">
+            <button class="btn primary" id="btnTestAllDelay" onclick="testAllNodeDelays()">⚡ 全部节点测速</button>
+            <button class="btn" onclick="checkIp(true)">🔍 测当前兜底 IPPure 纯净度</button>
+          </div>
+          <input class="input" id="nodeSearchInput" placeholder="筛选节点名（如 日本 / 美国 / ISP）…" style="width:240px" oninput="renderNodesGrid()" />
+        </div>
+        <div class="cards-3" id="nodesGrid"></div>
+      </section>
+
+      <!-- VIEW 3: IPPure Purity Monitor -->
+      <section class="view" id="view-ip">
+        <div class="cards-2">
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">IPPure.com 原生纯净度体检</div>
+              <button class="btn primary sm" onclick="checkIp(true)">一键重新检测</button>
+            </div>
+            <div id="ipDetailBox" style="color:var(--muted);font-size:12.5px">正在连接 my.ippure.com 检测…</div>
+          </div>
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">第三方深度体检入口</div>
+              <span class="badge proxy">一键直达</span>
+            </div>
+            <div style="color:var(--muted);font-size:12.5px;line-height:1.7;margin-bottom:14px">
+              RouteHUD 内置调用 <code>my.ippure.com/v1/info</code> 实时获取当前默认出口 IP 的风险系数、原生住宅与广播属性；如需查看黑名单库和流媒体解锁，可一键直达以下站点：
+            </div>
+            <div class="row" id="ipExternalLinks"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Multi-Client Connection & One-Click Local Setup -->
+      <section class="view" id="view-clients">
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-hd">
+            <div class="card-title">本地一键配置向导（开源即用）</div>
+            <span class="badge direct">自动检测本机环境</span>
+          </div>
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+            首次从 GitHub 克隆运行或更换电脑时，可直接在页面内一键完成本机 FlClash 的外部控制器开启与覆写脚本绑定（自动备份原配置）。
+          </div>
+          <div class="row">
+            <button class="btn primary" onclick="runAutoSetup('controller')">1. 一键开启 FlClash 外部控制器 (127.0.0.1:9090)</button>
+            <button class="btn" onclick="runAutoSetup('bind')">2. 一键同步并绑定 RouteHUD 覆写脚本</button>
+            <button class="btn" onclick="switchRuleMode()">3. 切换为规则模式</button>
+          </div>
+        </div>
+
+        <div class="cards-2" id="clientsGrid"></div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-hd">
+            <div class="card-title">自定义 mihomo 控制器</div>
+            <span class="badge">兼容任意衍生客户端</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <input class="input" id="customUrl" placeholder="控制器地址，如 127.0.0.1:9090 或 127.0.0.1:9097" style="flex:1;min-width:240px" />
+            <input class="input" id="customSecret" type="password" placeholder="Secret 密钥（无密钥留空）" style="width:200px" />
+            <button class="btn primary" onclick="connectCustomClient()">连接此控制器</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-hd">
+            <div class="card-title">通用 RouteHUD 覆写脚本（FlClash / Clash Verge Rev / Mihomo Party 通用）</div>
+            <button class="btn primary sm" onclick="copyOverrideScript()">一键复制脚本</button>
+          </div>
+          <pre id="overrideScriptPre">加载中…</pre>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Export & Capsule Guide -->
+      <section class="view" id="view-export">
+        <div class="cards-2">
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">导出我的应用分流规则 (YAML)</div>
+              <button class="btn primary sm" onclick="copyExportYaml()">复制 YAML</button>
+            </div>
+            <pre id="exportYamlPre">加载中…</pre>
+          </div>
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">桌面灵动岛 v5.1 使用说明</div>
+              <span class="badge direct">超清矢量 + 弹性展开</span>
+            </div>
+            <div style="color:var(--muted);font-size:12.5px;line-height:1.9">
+              • <strong>屏幕顶部自由拖动</strong>：按住灵动岛空白处可在屏幕最顶部左右拖动到顺手的位置，点「居中」或右键托盘一键回中。<br/>
+              • <strong>两种极简形态</strong>：点击岛底「常驻模式 / 顶边半隐藏」自由切换；半隐藏时缩为顶边 8px 细条，绝不挡浏览器标签栏。<br/>
+              • <strong>一体化弹性展开</strong>：悬停或点击后顺滑变形为大岛，支持 IPPure 纯净度展示、一键固定直连/默认和节点下拉切换。<br/>
+              • <strong>实时活动微通知</strong>：切换线路后，岛体会弹出 2~3 秒结果反馈（已生效 / 待应用 / 失败）后自动缩回。
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let statusData = null;
+    let appsData = [];
+    let ipData = null;
+    let currentFilter = 'all';
+    let scriptText = '';
+    let exportYamlText = '';
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmtBytes = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(1)+' MB';
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove('show'), 3400);
+    }
+
+    async function api(url, opts) {
+      const r = await fetch(url, opts);
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+      return data;
+    }
+
+    async function copyText(txt, tip) {
+      await navigator.clipboard.writeText(txt);
+      toast(tip || '已复制到剪贴板');
+    }
+
+    const titles = {
+      routes: ['实时应用分流', '严格规则模式 · 已观测连接路由偏差监测 · 支持自定义兜底节点'],
+      nodes: ['兜底节点选择与测速', '一键全节点测速、切换兜底出口节点、查看各节点 IPPure 纯净度'],
+      ip: ['IPPure.com 原生纯净度监测', '实时获取 IPPure 风险系数、原生住宅/广播属性与 ASN 运营商'],
+      clients: ['多客户端接入与一键配置', '自动扫描本机 mihomo 系客户端，支持页面内一键完成本地配置'],
+      export: ['规则导出与胶囊说明', '导出标准 mihomo 规则集，查看 v4 零卡顿悬浮胶囊模式说明'],
+    };
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.onclick = () => {
+        const v = btn.dataset.view;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
+        document.getElementById('headerTitle').textContent = titles[v][0];
+        document.getElementById('headerSub').textContent = titles[v][1];
+        if (v === 'clients' && !scriptText) loadOverrideScript();
+        if (v === 'export') loadExportYaml();
+        if (v === 'nodes') renderNodesGrid();
+      };
+    });
+
+    async function loadOverrideScript() {
+      const r = await api('/api/override-script');
+      scriptText = r.script;
+      document.getElementById('overrideScriptPre').textContent = scriptText;
+    }
+    async function loadExportYaml() {
+      const r = await api('/api/export-ruleset');
+      exportYamlText = r.yaml;
+      document.getElementById('exportYamlPre').textContent = exportYamlText;
+    }
+    function copyOverrideScript() { copyText(scriptText, '通用覆写脚本已复制'); }
+    function copyExportYaml() { copyText(exportYamlText, '规则 YAML 已复制'); }
+
+    async function checkIp(force = false) {
+      if (force) toast('正在调用 ippure.com 检测出口纯净度…');
+      try {
+        ipData = await api('/api/ip-check' + (force ? '?force=1' : ''));
+        renderIp();
+        if (force) {
+          toast(`IPPure 检测完成：${ipData.ip}（风险分 ${ipData.fraudScore ?? '-'} · ${ipData.envLabel}）`);
+          refreshAll();
+        }
+      } catch (e) {
+        document.getElementById('statIpSub').textContent = '检测失败: ' + e.message;
+        if (force) toast('IPPure 检测失败: ' + e.message);
+      }
+    }
+
+    function renderIp() {
+      if (!ipData) return;
+      const d = ipData;
+      const loc = [d.country, d.region, d.city].filter(Boolean).join(' · ');
+      const envCls = d.envLevel === 'clean' ? 'direct' : d.envLevel === 'datacenter' ? 'warn' : 'leak';
+      const fraudTxt = typeof d.fraudScore === 'number' ? `风险 ${d.fraudScore}/100` : '';
+
+      document.getElementById('statIpVal').textContent = d.ip;
+      document.getElementById('statIpVal').onclick = () => copyText(d.ip, '已复制出口 IP: ' + d.ip);
+      document.getElementById('statIpSub').textContent = `${loc} · ${d.isp || ''} ${fraudTxt ? '· ' + fraudTxt : ''}`;
+      const badge = document.getElementById('statEnvBadge');
+      badge.className = 'badge ' + envCls;
+      badge.textContent = d.envLabel;
+
+      const score = typeof d.purityScore === 'number' ? d.purityScore : 90;
+      const barColor = score >= 80 ? 'linear-gradient(90deg,#16a34a,#22c55e)' : score >= 55 ? 'linear-gradient(90deg,#d97706,#f59e0b)' : 'linear-gradient(90deg,#dc2626,#ef4444)';
+      document.getElementById('ipDetailBox').innerHTML = `
+        <div class="row" style="margin-top:6px;align-items:baseline;gap:10px">
+          <span class="js-copy-ip" data-ip="${esc(d.ip)}" style="font-size:24px;font-weight:800;font-family:Consolas,monospace;cursor:pointer;color:#fff" title="点击复制 IP">${esc(d.ip)}</span>
+          <span class="badge ${envCls}">${esc(d.envLabel)}</span>
+          <span class="badge proxy">IPPure 风险系数 ${typeof d.fraudScore === 'number' ? d.fraudScore : '-'}/100</span>
+          <span class="badge">${esc(d.source || 'ippure.com')}</span>
+        </div>
+        <div class="purity-track"><div class="purity-fill" style="width:${score}%;background:${barColor}"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px">
+          <span>纯净度综合评估</span>
+          <span style="color:#fff;font-weight:600">${score} / 100</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv"><div class="kv-k">当前默认出口节点</div><div class="kv-v">${esc(d.node || '默认')}</div></div>
+          <div class="kv"><div class="kv-k">IP 属性</div><div class="kv-v">${d.isResidential ? '原生住宅 IP' : '机房 / 商业 IP'} · ${d.isBroadcast ? '广播 IP' : '原生归属'}</div></div>
+          <div class="kv"><div class="kv-k">所在地区</div><div class="kv-v">${esc(loc || '未知')}</div></div>
+          <div class="kv"><div class="kv-k">ASN / 运营商</div><div class="kv-v">${esc(d.asn || d.isp || '未知')}</div></div>
+          <div class="kv"><div class="kv-k">时区</div><div class="kv-v">${esc(d.timezone || '—')}</div></div>
+          <div class="kv"><div class="kv-k">数据来源</div><div class="kv-v">${esc(d.source || 'ippure.com')}</div></div>
+        </div>
+      `;
+
+      document.getElementById('ipExternalLinks').innerHTML = `
+        <a class="btn primary" href="https://ippure.com/" target="_blank">打开 IPPure.com ↗</a>
+        <a class="btn" href="https://ping0.cc/ip/${encodeURIComponent(d.ip)}" target="_blank">Ping0.cc 详情 ↗</a>
+        <a class="btn" href="https://scamalytics.com/ip/${encodeURIComponent(d.ip)}" target="_blank">Scamalytics 风险分 ↗</a>
+        <a class="btn" href="https://ipinfo.io/${encodeURIComponent(d.ip)}" target="_blank">IPinfo 详情 ↗</a>
+      `;
+    }
+
+    function fmtDelayBadge(ms) {
+      if (ms === undefined) return `<span class="badge" style="color:var(--muted)">未测速</span>`;
+      if (ms === null || ms <= 0) return `<span class="badge leak">超时</span>`;
+      const cls = ms < 150 ? 'direct' : ms < 350 ? 'warn' : 'leak';
+      return `<span class="badge ${cls}">${ms} ms</span>`;
+    }
+
+    function renderNodesGrid() {
+      const s = statusData;
+      if (!s) return;
+      const nodes = s.nodes || [];
+      document.getElementById('navNodesCount').textContent = nodes.length;
+      const q = (document.getElementById('nodeSearchInput')?.value || '').trim().toLowerCase();
+      const delays = s.node_delays || {};
+      const purities = s.node_purities || {};
+      const activeLeaf = s.rl_default_leaf_node || '';
+
+      const filtered = nodes.filter(n => !q || n.toLowerCase().includes(q));
+      const grid = document.getElementById('nodesGrid');
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty">暂无可用节点</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(n => {
+        const isCurrent = n === activeLeaf;
+        const p = purities[n];
+        const purityHtml = p
+          ? `<span class="badge ${p.envLevel==='clean'?'direct':p.envLevel==='datacenter'?'warn':'leak'}">IPPure 风险 ${p.fraudScore} · ${esc(p.envLabel)}</span>`
+          : `<span class="badge" style="color:var(--muted)">未测纯净度</span>`;
+        return `
+          <div class="card ${isCurrent ? 'active-card' : ''}">
+            <div class="card-hd">
+              <div class="card-title" style="font-size:13px">${esc(n)}</div>
+              ${fmtDelayBadge(delays[n])}
+            </div>
+            <div class="badges" style="margin-bottom:10px">
+              ${isCurrent ? '<span class="badge proxy">当前兜底出口</span>' : ''}
+              ${purityHtml}
+              ${p?.ip ? `<span class="badge" style="font-family:Consolas,monospace">${esc(p.ip)}</span>` : ''}
+            </div>
+            <div class="row">
+              <button class="btn ${isCurrent ? '' : 'primary'} sm js-set-fallback" data-node="${esc(n)}">
+                ${isCurrent ? '重测纯净度' : '设为兜底并测纯净度'}
+              </button>
+              <button class="btn sm js-test-delay" data-node="${esc(n)}">测速</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function changeFallbackNode(nodeName, alsoCheckPurity = true) {
+      if (!nodeName) return;
+      try {
+        const r = await api('/api/default-node', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodeName }),
+        });
+        toast(r.message);
+        await refreshAll();
+        if (alsoCheckPurity) setTimeout(() => checkIp(true), 600);
+      } catch (e) { toast('切换兜底节点失败: ' + e.message); }
+    }
+
+    async function testSingleNodeDelay(nodeName) {
+      try {
+        const r = await api('/api/nodes/delay', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodes: [nodeName] }),
+        });
+        const ms = r.delays?.[nodeName];
+        toast(`${nodeName}: ${ms ? ms + ' ms' : '超时'}`);
+        await refreshAll();
+        renderNodesGrid();
+      } catch (e) { toast('测速失败: ' + e.message); }
+    }
+
+    async function testAllNodeDelays() {
+      const btn = document.getElementById('btnTestAllDelay');
+      btn.disabled = true;
+      btn.textContent = '测速中…';
+      try {
+        await api('/api/nodes/delay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        toast('全部节点测速完成！');
+        await refreshAll();
+        renderNodesGrid();
+      } catch (e) {
+        toast('测速失败: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ 全部节点测速';
+      }
+    }
+
+    async function runAutoSetup(step) {
+      try {
+        const r = await api('/api/clients/auto-setup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step }),
+        });
+        toast(r.message);
+        setTimeout(refreshAll, 4500);
+      } catch (e) { toast('执行失败: ' + e.message); }
+    }
+
+    function renderClients() {
+      const clients = statusData?.clients || [];
+      document.getElementById('navClientsCount').textContent = clients.filter(c => c.found).length;
+      document.getElementById('clientsGrid').innerHTML = clients.map(c => `
+        <div class="card ${c.active ? 'active-card' : ''}">
+          <div class="card-hd">
+            <div class="card-title">
+              <span>${esc(c.name)}</span>
+              <span class="badge ${c.found ? 'direct' : ''}">${c.found ? '已检测' : '未检测到'}</span>
+              ${c.active ? '<span class="badge proxy">当前连接</span>' : ''}
+            </div>
+            <button class="btn ${c.active ? '' : 'primary'} sm js-select-client" data-client="${esc(c.id)}">
+              ${c.active ? '重新连接' : '一键连接'}
+            </button>
+          </div>
+          <div style="color:var(--muted);font-size:12px">${esc(c.desc)}</div>
+          <div class="kv-grid" style="margin-top:10px">
+            <div class="kv"><div class="kv-k">控制器地址</div><div class="kv-v" style="font-family:Consolas,monospace;font-size:12px">${esc(c.external_controller)}</div></div>
+            <div class="kv"><div class="kv-k">TUN / 模式</div><div class="kv-v" style="font-size:12px">${c.found ? `${c.tun_enable ? 'TUN 已开' : 'TUN 未开'} · ${esc(c.mode || '未知')}` : '—'}</div></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function selectClient(clientId) {
+      try {
+        const r = await api('/api/clients/select', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId }),
+        });
+        toast(r.message);
+        await refreshAll();
+        checkIp(true);
+      } catch (e) { toast('切换失败: ' + e.message); }
+    }
+
+    async function connectCustomClient() {
+      const controllerUrl = document.getElementById('customUrl').value.trim();
+      const secret = document.getElementById('customSecret').value;
+      if (!controllerUrl) return toast('请先输入控制器地址');
+      try {
+        const r = await api('/api/clients/select', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId: 'custom', controllerUrl, secret }),
+        });
+        toast(r.message);
+        await refreshAll();
+        checkIp(true);
+      } catch (e) { toast('连接失败: ' + e.message); }
+    }
+
+    document.querySelectorAll('#defaultModeSeg button').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          const r = await api('/api/default-mode', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: btn.dataset.mode }),
+          });
+          toast(r.message);
+          refreshAll();
+          setTimeout(() => checkIp(true), 800);
+        } catch (e) { toast('切换失败: ' + e.message); }
+      };
+    });
+
+    document.querySelectorAll('#filterSeg button').forEach(btn => {
+      btn.onclick = () => {
+        currentFilter = btn.dataset.f;
+        document.querySelectorAll('#filterSeg button').forEach(b => b.classList.toggle('active', b === btn));
+        renderApps();
+      };
+    });
+
+    document.getElementById('searchInput').oninput = () => renderApps(true);
+    document.getElementById('manualAddBtn').onclick = async () => {
+      const name = document.getElementById('manualInput').value.trim();
+      if (!name) return;
+      const ok = await setRoute(name, 'direct');
+      if (ok) document.getElementById('manualInput').value = '';
+    };
+
+    async function setRoute(processName, val) {
+      const target = val === 'default' ? { kind: 'default' } : val === 'direct' ? { kind: 'direct' } : { kind: 'node', name: val.slice(5) };
+      try {
+        const r = await api('/api/app-route', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ processName, target, closeExisting: true }),
+        });
+        toast(`${processName}: ${r.message}`);
+        await refreshAll(true);
+        return true;
+      } catch (e) {
+        toast('设置失败: ' + e.message);
+        return false;
+      }
+    }
+
+    async function closeConns(processName) {
+      try {
+        const r = await api('/api/close-conns', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ processName }),
+        });
+        toast(`已断开 ${processName} 的 ${r.closed} 条连接`);
+        refreshAll();
+      } catch (e) { toast('断开失败: ' + e.message); }
+    }
+
+    async function switchRuleMode() {
+      try {
+        await api('/api/mihomo-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'rule' }) });
+        toast('已切换为「规则模式」');
+        refreshAll();
+      } catch (e) { toast('切换模式失败: ' + e.message); }
+    }
+
+    function renderStatus() {
+      const s = statusData;
+      if (!s) return;
+      document.getElementById('sideStatus').innerHTML = `
+        <div class="side-row">
+          <span><span class="dot ${s.connected ? 'ok' : 'err'}"></span>${esc(s.client_name || 'mihomo')}</span>
+          <span style="font-size:10.5px;color:var(--muted)">${esc(s.version || (s.connected ? '已连' : '断开'))}</span>
+        </div>
+        <div class="side-row"><span>路由模式</span><span style="color:${s.mode==='rule'?'#86efac':'#fcd34d'}">${s.mode==='rule'?'规则模式':esc(s.mode||'未知')}</span></div>
+        <div class="side-row"><span>TUN 接管</span><span style="color:${s.tun_enable?'#86efac':'#fcd34d'}">${s.tun_enable?'已开启':'未开启'}</span></div>
+        <div class="side-row"><span>覆写槽位</span><span style="color:${s.override_ready?'#86efac':'#fcd34d'}">${s.override_ready?`${s.used_slots}/${s.rl_slot_count} 已用`:'未启用'}</span></div>
+      `;
+
+      document.getElementById('modeRuleBtn').style.display = (s.connected && s.mode && s.mode !== 'rule') ? 'inline-flex' : 'none';
+      const activeDefault = s.rl_default_now === 'DIRECT' ? 'direct' : s.rl_default_now ? 'proxy' : s.default_mode;
+      document.querySelectorAll('#defaultModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mode === activeDefault));
+
+      // 更新顶部快捷兜底节点下拉框
+      const fbSel = document.getElementById('fallbackNodeSelect');
+      const choices = s.rl_default_group_choices?.length ? s.rl_default_group_choices : (s.nodes || []);
+      const delays = s.node_delays || {};
+      const curLeaf = s.rl_default_leaf_node || '';
+      if (document.activeElement !== fbSel) {
+        fbSel.innerHTML = choices.map(n => {
+          const d = delays[n];
+          const suffix = typeof d === 'number' ? ` (${d}ms)` : '';
+          return `<option value="${esc(n)}" ${n === curLeaf ? 'selected' : ''}>${esc(n)}${suffix}</option>`;
+        }).join('');
+      }
+
+      const banner = document.getElementById('globalBanner');
+      if (!s.connected) {
+        banner.innerHTML = `<div class="banner err"><div><strong>未连接到 ${esc(s.client_name)} (${esc(s.controller_url)})</strong><div style="font-size:11.5px;color:var(--muted)">可切到「多客户端接入」一键开启本地配置或切换其他客户端。</div></div><button class="btn primary sm" onclick="document.querySelector('[data-view=clients]').click()">前往一键配置</button></div>`;
+      } else if (!s.override_ready) {
+        banner.innerHTML = `<div class="banner"><div><strong>已连上 ${esc(s.client_name)}！还差一步绑定 RouteHUD 覆写脚本。</strong></div><button class="btn primary sm" onclick="document.querySelector('[data-view=clients]').click()">一键绑定脚本</button></div>`;
+      } else {
+        banner.innerHTML = '';
+      }
+
+      document.getElementById('statSlotTag').textContent = `${s.used_slots || 0} / ${s.rl_slot_count || 8} 槽位`;
+      renderClients();
+      renderNodesGrid();
+    }
+
+    function renderApps(force = false) {
+      // 用户正在展开/操作应用路由下拉框时，仅在仍处于已连接状态时延后重绘；掉线则立即重绘禁用旧控件
+      if (!force && statusData?.connected && document.activeElement && document.activeElement.closest('#appsTableWrap select')) {
+        return;
+      }
+      const totalConns = appsData.reduce((acc, a) => acc + a.active_connections, 0);
+      const totalUp = appsData.reduce((acc, a) => acc + a.upload_bytes, 0);
+      const totalDown = appsData.reduce((acc, a) => acc + a.download_bytes, 0);
+      const boundCount = appsData.filter(a => a.configured_route.kind !== 'default').length;
+      const leakCount = appsData.filter(a => a.leak_warning).length;
+
+      document.getElementById('navAppsCount').textContent = appsData.length;
+      document.getElementById('statConnVal').textContent = `${totalConns} 条连接`;
+      document.getElementById('statTrafficSub').textContent = `↑ ${fmtBytes(totalUp)} · ↓ ${fmtBytes(totalDown)}`;
+      document.getElementById('statBoundVal').textContent = `${boundCount} 个应用`;
+      const leakEl = document.getElementById('statLeakVal');
+      leakEl.textContent = `${leakCount} 异常`;
+      leakEl.style.color = leakCount > 0 ? 'var(--red)' : 'var(--green)';
+      document.getElementById('statLeakSub').textContent = leakCount > 0 ? '发现混合走向或直连泄漏，请检查标红应用' : '所有流量均按预期线路出站';
+
+      const fBtns = document.querySelectorAll('#filterSeg button');
+      fBtns[0].textContent = `全部 (${appsData.length})`;
+      fBtns[1].textContent = `已绑定 (${boundCount})`;
+      fBtns[2].textContent = `异常 (${leakCount})`;
+
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const list = appsData.filter(item => {
+        if (currentFilter === 'bound' && item.configured_route.kind === 'default') return false;
+        if (currentFilter === 'leak' && !item.leak_warning) return false;
+        if (!q) return true;
+        return (
+          (item.display_name || '').toLowerCase().includes(q) ||
+          item.process_name.toLowerCase().includes(q) ||
+          item.process_path.toLowerCase().includes(q) ||
+          item.sample_hosts.some(h => h.toLowerCase().includes(q))
+        );
+      });
+
+      const wrap = document.getElementById('appsTableWrap');
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty">${statusData?.connected ? '当前没有匹配的活跃应用连接。' : '请在左侧「多客户端接入」连接代理客户端。'}</div>`;
+        return;
+      }
+
+      const nodes = statusData?.nodes || [];
+      const delays = statusData?.node_delays || {};
+      const activeDefault = statusData?.rl_default_now === 'DIRECT' ? 'direct' : 'proxy';
+
+      const rows = list.map(item => {
+        const curVal = item.configured_route.kind === 'default' ? 'default' : item.configured_route.kind === 'direct' ? 'direct' : 'node:' + item.configured_route.name;
+        const obHtml = item.actual_outbounds.length
+          ? item.actual_outbounds.map(ob => `<span class="badge ${ob === 'DIRECT' ? 'direct' : 'proxy'}">${esc(ob)}</span>`).join('')
+          : `<span class="badge" style="color:var(--muted)">空闲</span>`;
+        const leakHtml = item.leak_warning ? `<span class="badge leak">⚠ ${esc(item.leak_warning)}</span>` : '';
+        const pendingHtml = item.pending_apply
+          ? `<span class="badge warn">⏳ 待应用</span><button class="btn sm js-retry-route" data-proc="${esc(item.process_name)}" data-val="${esc(curVal)}">重试</button>`
+          : '';
+        const nodeOpts = nodes.length
+          ? `<optgroup label="固定走某个节点">${nodes.map(n => {
+              const ms = delays[n];
+              const tail = typeof ms === 'number' ? ` (${ms}ms)` : '';
+              return `<option value="node:${esc(n)}" ${curVal === 'node:'+n ? 'selected' : ''}>节点: ${esc(n)}${tail}</option>`;
+            }).join('')}</optgroup>`
+          : '';
+        const showSub = item.display_name && item.display_name !== item.process_name;
+        return `<tr>
+          <td>
+            <div class="app-title">
+              <span>${esc(item.display_name || item.process_name)}</span>
+              ${showSub ? `<span class="proc-tag">${esc(item.process_name)}</span>` : ''}
+            </div>
+            ${item.process_path ? `<div class="sub-line" title="${esc(item.process_path)}">${esc(item.process_path)}</div>` : ''}
+            ${item.sample_hosts.length ? `<div class="sub-line" title="${esc(item.sample_hosts.join(', '))}">${esc(item.sample_hosts.slice(0,3).join(' · '))}</div>` : ''}
+          </td>
+          <td>
+            <div class="badges">${obHtml}${pendingHtml}${leakHtml}</div>
+            ${item.hit_rules.length ? `<div class="sub-line" style="margin-top:3px">规则: ${esc(item.hit_rules.slice(0,2).join(', '))}</div>` : ''}
+          </td>
+          <td>
+            <div>${item.active_connections} 条连接</div>
+            <div class="sub-line">↑ ${fmtBytes(item.upload_bytes)} · ↓ ${fmtBytes(item.download_bytes)}</div>
+          </td>
+          <td>
+            <select class="select js-app-route" data-proc="${esc(item.process_name)}" ${item.process_name === '未知进程' ? 'disabled title="缺少进程归属，无法按进程绑定"' : ''}>
+              <option value="default" ${curVal === 'default' ? 'selected' : ''}>跟随默认（${activeDefault === 'direct' ? '直连' : '代理'}）</option>
+              <option value="direct" ${curVal === 'direct' ? 'selected' : ''}>固定直连 (DIRECT)</option>
+              ${nodeOpts}
+            </select>
+          </td>
+          <td>
+            <button class="btn sm js-close-conns" data-proc="${esc(item.process_name)}" ${item.active_connections === 0 ? 'disabled' : ''}>断开</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      wrap.innerHTML = `<table><thead><tr>
+        <th style="width:28%">应用 / 进程</th>
+        <th style="width:25%">实际走向（实时）</th>
+        <th style="width:14%">连接 / 流量</th>
+        <th style="width:23%">路由策略</th>
+        <th style="width:10%">操作</th>
+      </tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    // 容器级事件委派（彻底消除内联 onclick/onchange 字符串拼接带来的引号/XSS 问题）
+    document.addEventListener('click', (e) => {
+      const copyEl = e.target.closest('.js-copy-ip');
+      if (copyEl) return copyText(copyEl.dataset.ip || '', '已复制 IP: ' + (copyEl.dataset.ip || ''));
+      const fbBtn = e.target.closest('.js-set-fallback');
+      if (fbBtn) return changeFallbackNode(fbBtn.dataset.node, true);
+      const delayBtn = e.target.closest('.js-test-delay');
+      if (delayBtn) return testSingleNodeDelay(delayBtn.dataset.node);
+      const clientBtn = e.target.closest('.js-select-client');
+      if (clientBtn) return selectClient(clientBtn.dataset.client);
+      const closeBtn = e.target.closest('.js-close-conns');
+      if (closeBtn) return closeConns(closeBtn.dataset.proc);
+      const retryBtn = e.target.closest('.js-retry-route');
+      if (retryBtn) return setRoute(retryBtn.dataset.proc, retryBtn.dataset.val);
+    });
+
+    document.getElementById('appsTableWrap').addEventListener('change', (e) => {
+      const sel = e.target.closest('.js-app-route');
+      if (sel) setRoute(sel.dataset.proc, sel.value);
+    });
+
+    let refreshEpoch = 0;
+    let pollTimer = null;
+
+    async function refreshAll(forceRender = false) {
+      const myEpoch = ++refreshEpoch;
+      try {
+        const s = await api('/api/status');
+        if (myEpoch !== refreshEpoch) return;
+        statusData = s;
+        renderStatus();
+        if (statusData.connected) {
+          const a = await api('/api/apps');
+          if (myEpoch !== refreshEpoch) return;
+          appsData = a;
+        } else {
+          appsData = [];
+        }
+        renderApps(forceRender);
+      } catch (e) { console.error(e); }
+    }
+
+    async function pollLoop() {
+      await refreshAll(false);
+      pollTimer = setTimeout(pollLoop, 2500);
+    }
+
+    pollLoop();
+    checkIp(false);
+  </script>
+</body>
+</html>
