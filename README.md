@@ -203,3 +203,9 @@ This is a **`v0.4-preview`** public preview release! Issues, PRs, and compatibil
 ## License
 
 [MIT License](./LICENSE)
+
+---
+
+## Acknowledgements
+
+Thanks to the [LINUX DO](https://linux.do) community — feedback and discussion are welcome.
