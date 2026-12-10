@@ -205,3 +205,9 @@ RouteHUD/
 ## 开源协议
 
 [MIT License](./LICENSE)
+
+---
+
+## 致谢
+
+感谢 [LINUX DO](https://linux.do) 社区的佬友们，欢迎来帖子里交流反馈。
