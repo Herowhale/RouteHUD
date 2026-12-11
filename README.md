@@ -2,7 +2,9 @@
 
 # RouteHUD
 
-**See which route a Windows app is using and pin it to a mihomo node from its title bar.**
+**Per-app proxy routing and split tunneling for Windows with mihomo (Clash Meta).**
+
+Windows 按应用分流工具，可为不同软件指定代理节点，在窗口标题栏查看实际出口和直连状态。
 
 **English** · [简体中文](./README_ZH.md) · [Changelog](./CHANGELOG.md) · [MIT](./LICENSE)
 
@@ -32,6 +34,20 @@ These screenshots use the actual UI with sample nodes, documentation IPs and sim
 > The strict override replaces the active profile’s domain and IP rules. It evaluates LAN direct, pinned nodes, direct apps and `RL-Default` in that order. Applying a route may disconnect the app’s old connections. Check the binding after changing profiles. Exit the previous tray HUD before an upgrade. [Upgrade and rollback](./docs/GETTING_STARTED.md#upgrade-en)
 
 ![Live routing dashboard with two pinned apps, a direct app and two apps following the default](./docs/assets/dashboard-routes.png)
+
+## Common routing questions
+
+### How do I use different proxies for Chrome and Edge on Windows?
+
+Enable the RouteHUD override in your mihomo client. Choose a fixed node for `chrome.exe` and another for `msedge.exe` in the dashboard. Open a new page in each browser and check the rule and outbound in the HUD. Two Chrome windows usually share a process rule.
+
+### How can I tell if Steam downloads are using my proxy?
+
+Start a download and find `steam.exe` in **实时分流**. Check the row carrying the download traffic. `DIRECT` means that connection bypasses the proxy. To keep that process on a direct route, choose **固定直连** with per-app routing enabled.
+
+### Can I check the exit IP of a pinned node?
+
+Hover over the app’s title bar. **固定 IP** shows a probe through the pinned node. **实际出口** shows the routes observed for the app. If the HUD shows **混合出口**, open the dashboard to compare the active connections and rules.
 
 ## What changed in v0.5-preview
 
