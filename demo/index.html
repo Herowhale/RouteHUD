@@ -283,6 +283,10 @@
       border-color: rgba(79, 140, 255, 0.65);
       box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.25);
     }
+    .discovery-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .discovery-help { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    #clientsGrid .card-hd { flex-wrap: wrap; }
+    #clientsGrid .card-hd .btn { flex-shrink: 0; }
     .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
     .card-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
@@ -314,6 +318,26 @@
       justify-content: space-between;
       gap: 12px;
     }
+    [hidden] { display: none !important; }
+    .banner { flex-wrap: wrap; }
+    .banner.live { background: rgba(79,140,255,.07); border-color: rgba(79,140,255,.32); }
+    .banner > div { flex: 1 1 260px; overflow-wrap: anywhere; }
+    .setup { margin-bottom: 14px; line-height: 1.6; }
+    .setup .row { margin-top: 12px; }
+    details.card > summary { cursor: pointer; font-weight: 600; }
+    details.card[open] > summary { margin-bottom: 10px; }
+    #manualConnection .input { min-width: 0; max-width: 100%; }
+    .fallback-picker { margin-bottom: 16px; }
+    .fallback-picker .select { flex: 1 1 230px; max-width: 470px; min-width: 0; }
+    .fallback-picker .row { margin-top: 12px; }
+    #fallbackStatus { overflow-wrap: anywhere; }
+    .hud-settings { max-width: 760px; }
+    .hud-settings form { margin: 16px 0; }
+    .hud-settings .input { flex: 1 1 220px; min-width: 0; }
+    .hud-item { padding: 12px 0; border-top: 1px solid var(--border); justify-content: space-between; }
+    .hud-item code { overflow-wrap: anywhere; }
+    #nodeProgress { margin: 0 0 14px; color: var(--muted); }
+    #nodeProgress progress { width: min(220px, 100%); accent-color: var(--accent); }
     .banner.err { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.09); }
     .empty { text-align: center; padding: 52px 20px; color: var(--muted); }
     .toast {
@@ -342,7 +366,7 @@
       </div>
       <div>
         <div class="logo-title">RouteHUD</div>
-        <div class="logo-ver">v0.4 · Open Source</div>
+        <div class="logo-ver">v0.5-preview · Open Source</div>
       </div>
     </div>
 
@@ -366,9 +390,14 @@
         <span>多客户端接入</span>
         <span class="nav-badge" id="navClientsCount">0</span>
       </button>
+      <button class="nav-btn" data-view="hud">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M9 9h6" stroke-linecap="round"/></svg>
+        <span>灵动岛设置</span>
+        <span class="nav-badge" id="hiddenCount">0</span>
+      </button>
       <button class="nav-btn" data-view="export">
         <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>规则导出与灵动岛</span>
+        <span>规则导出与说明</span>
       </button>
     </nav>
 
@@ -381,7 +410,7 @@
     <header class="page-header">
       <div>
         <div class="page-title" id="headerTitle">实时应用分流</div>
-        <div class="page-sub" id="headerSub">严格规则模式 · 已观测连接路由偏差监测 · 支持自定义兜底节点</div>
+        <div class="page-sub" id="headerSub">查看应用的实时连接、流量和出口</div>
       </div>
       <div class="row">
         <button class="btn sm" id="modeRuleBtn" style="display:none" onclick="switchRuleMode()">切换为规则模式</button>
@@ -392,6 +421,28 @@
 
     <div class="page-body">
       <div id="globalBanner"></div>
+      <div class="banner live" id="installResult" hidden role="status">
+        <div>
+          <strong id="installResultTitle"></strong>
+          <p class="discovery-help" id="installMessage"></p>
+        </div>
+        <button class="btn sm" id="cancelInstall">取消等待</button>
+        <button class="btn sm" id="dismissInstall" hidden>知道了</button>
+      </div>
+      <section class="card setup" id="routingSetup" hidden>
+        <div class="card-hd">
+          <h2 class="card-title" id="setupTitle">启用应用分流</h2>
+          <button class="btn sm" id="closeSetup">收起</button>
+        </div>
+        <p>启用后，RouteHUD 会替换当前订阅的域名和 IP 分流规则，保留局域网直连。停用该覆写即可恢复原规则。</p>
+        <p class="discovery-help" id="setupSteps"></p>
+        <div class="row">
+          <button class="btn primary" id="installCurrent" hidden>一键添加并绑定</button>
+          <a class="btn" id="sparkleImport" hidden>在 Sparkle 中导入</a>
+          <button class="btn" onclick="copyOverrideScript()">复制覆写脚本</button>
+          <button class="btn" id="verifySetup">检查是否生效</button>
+        </div>
+      </section>
 
       <!-- VIEW 1: Real-time Per-App Routing -->
       <section class="view active" id="view-routes">
@@ -415,21 +466,21 @@
             <div class="stat-sub" id="statBoundSub">固定直连与固定节点即时热刷新</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label"><span>泄漏与混合监测</span><span>严格模式</span></div>
+            <div class="stat-label"><span>路由偏差</span><span id="monitorMode">检测中</span></div>
             <div class="stat-val" id="statLeakVal" style="color:var(--green)">0 异常</div>
-            <div class="stat-sub" id="statLeakSub">所有流量均按预期线路出站</div>
+            <div class="stat-sub" id="statLeakSub">等待控制器连接</div>
           </div>
         </div>
 
         <div class="toolbar">
-          <div class="row">
+          <div class="row" id="routingControls" hidden>
             <div class="seg" id="defaultModeSeg">
               <button data-mode="proxy" class="active">默认走代理</button>
               <button data-mode="direct">默认直连</button>
             </div>
             <div class="row" style="background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:3px 10px">
               <span style="font-size:11.5px;color:var(--muted)">兜底节点:</span>
-              <select class="select" id="fallbackNodeSelect" style="border:none;background:transparent;padding:4px 4px;min-width:170px" onchange="changeFallbackNode(this.value)"></select>
+              <select class="select" id="fallbackNodeSelect" style="border:none;background:transparent;padding:4px 4px;min-width:170px" onchange="selectFallback(this.value)"></select>
             </div>
           </div>
 
@@ -450,12 +501,25 @@
 
       <!-- VIEW 2: Fallback Node Picker + Speedtest + Purity -->
       <section class="view" id="view-nodes">
+        <section class="card fallback-picker">
+          <div class="card-title">兜底节点设置</div>
+          <div id="fallbackStatus" class="discovery-help" aria-live="polite">正在读取兜底规则…</div>
+          <div class="row">
+            <select class="select" id="fallbackChoice" aria-label="兜底策略或固定节点"></select>
+            <button class="btn primary" id="applyFallback" disabled>应用兜底</button>
+          </div>
+        </section>
         <div class="toolbar">
           <div class="row">
-            <button class="btn primary" id="btnTestAllDelay" onclick="testAllNodeDelays()">⚡ 全部节点测速</button>
+            <button class="btn primary" id="btnTestAllDelay" onclick="testAllNodeDelays(true)">全部测速 + 纯净度</button>
+            <button class="btn" id="btnDelayOnly" onclick="testAllNodeDelays(false)">仅测速</button>
+            <button class="btn" id="stopNodeTest" hidden>停止检测</button>
             <button class="btn" onclick="checkIp(true)">🔍 测当前兜底 IPPure 纯净度</button>
           </div>
           <input class="input" id="nodeSearchInput" placeholder="筛选节点名（如 日本 / 美国 / ISP）…" style="width:240px" oninput="renderNodesGrid()" />
+        </div>
+        <div class="row" id="nodeProgress" aria-live="polite">
+          <progress id="nodeProgressBar" hidden></progress><span id="nodeProgressText"></span>
         </div>
         <div class="cards-3" id="nodesGrid"></div>
       </section>
@@ -485,41 +549,73 @@
 
       <!-- VIEW 4: Multi-Client Connection & One-Click Local Setup -->
       <section class="view" id="view-clients">
-        <div class="card" style="margin-bottom:16px">
-          <div class="card-hd">
-            <div class="card-title">本地一键配置向导（开源即用）</div>
-            <span class="badge direct">自动检测本机环境</span>
-          </div>
-          <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
-            首次从 GitHub 克隆运行或更换电脑时，可直接在页面内一键完成本机 FlClash 的外部控制器开启与覆写脚本绑定（自动备份原配置）。
+        <div class="discovery-head">
+          <div>
+            <div id="discoveryTitle" class="card-title" aria-live="polite">正在识别本机客户端…</div>
+            <div class="discovery-help">打开代理客户端后会自动连接。多个客户端同时运行时，请选择一个。</div>
           </div>
           <div class="row">
-            <button class="btn primary" onclick="runAutoSetup('controller')">1. 一键开启 FlClash 外部控制器 (127.0.0.1:9090)</button>
-            <button class="btn" onclick="runAutoSetup('bind')">2. 一键同步并绑定 RouteHUD 覆写脚本</button>
-            <button class="btn" onclick="switchRuleMode()">3. 切换为规则模式</button>
+            <button class="btn sm" id="autoClient">自动跟随</button>
+            <button class="btn sm" id="rescanClients">重新检测</button>
           </div>
         </div>
 
+        <div class="card setup" id="installManager" hidden>
+          <div class="card-title">一键添加 RouteHUD 覆写</div>
+          <p class="discovery-help">按当前订阅绑定。启用后会替换该订阅的域名和 IP 分流规则，保留局域网直连。写入前自动备份。</p>
+          <div class="row">
+            <select class="select" aria-label="要绑定覆写的客户端" id="installClient"></select>
+            <button class="btn primary" id="installSelected">一键添加并绑定</button>
+          </div>
+          <p class="discovery-help" id="installHint"></p>
+        </div>
         <div class="cards-2" id="clientsGrid"></div>
 
-        <div class="card" style="margin-top:16px">
-          <div class="card-hd">
-            <div class="card-title">自定义 mihomo 控制器</div>
-            <span class="badge">兼容任意衍生客户端</span>
+        <details class="card" id="manualSettings" style="margin-top:16px">
+          <summary>手动连接与密钥设置</summary>
+          <div id="manualConnection">
+            <div class="discovery-help">请填写外部控制器地址和客户端提供的 Secret。HTTP / SOCKS 代理端口不能用于分流管理。</div>
+            <div class="row" style="margin-top:8px">
+              <input class="input" aria-label="控制器地址" id="customUrl" placeholder="控制器地址，如 127.0.0.1:9090 或 127.0.0.1:9097" style="flex:1 1 240px" />
+              <input class="input" id="customSecret" aria-label="控制器密钥" type="password" placeholder="Secret 密钥（无密钥留空）" style="width:200px" />
+              <button class="btn primary" onclick="connectCustomClient()">连接此控制器</button>
+            </div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <input class="input" id="customUrl" placeholder="控制器地址，如 127.0.0.1:9090 或 127.0.0.1:9097" style="flex:1;min-width:240px" />
-            <input class="input" id="customSecret" type="password" placeholder="Secret 密钥（无密钥留空）" style="width:200px" />
-            <button class="btn primary" onclick="connectCustomClient()">连接此控制器</button>
+        </details>
+
+        <div class="card" id="flclashSetup" hidden style="margin-top:16px">
+          <div class="card-hd">
+            <div class="card-title">FlClash 专用设置</div>
+            <span class="badge warn">操作会重启 FlClash</span>
+          </div>
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+            仅在 FlClash 尚未开启控制器时使用。绑定覆写请使用上方「一键添加并绑定」。
+          </div>
+          <div class="row">
+            <button class="btn primary" onclick="configureFlClash()">启用 FlClash 控制器并重启 (127.0.0.1:9090)</button>
           </div>
         </div>
 
-        <div class="card" style="margin-top:16px">
+        <details class="card" style="margin-top:16px" id="scriptDetails">
+          <summary>查看通用覆写脚本</summary>
           <div class="card-hd">
-            <div class="card-title">通用 RouteHUD 覆写脚本（FlClash / Clash Verge Rev / Mihomo Party 通用）</div>
+            <div class="discovery-help">启用后将替换当前订阅的域名和 IP 分流规则。</div>
             <button class="btn primary sm" onclick="copyOverrideScript()">一键复制脚本</button>
           </div>
           <pre id="overrideScriptPre">加载中…</pre>
+        </details>
+      </section>
+
+      <section class="view" id="view-hud">
+        <div class="card hud-settings">
+          <div class="card-title">隐藏灵动岛的应用</div>
+          <p class="discovery-help">在胶囊上点「隐藏此应用」，或在这里添加进程名。设置适用于该应用的所有窗口，重启后仍生效。应用的网络分流规则会保留。</p>
+          <form class="row" id="hideForm">
+            <input class="input" id="hideName" aria-label="应用进程名" placeholder="输入进程名，如 WINWORD.exe" maxlength="255" required />
+            <button class="btn primary" type="submit">添加隐藏</button>
+          </form>
+          <div class="row" id="hudPresets"></div>
+          <div id="hiddenList" style="margin-top:16px" aria-live="polite"></div>
         </div>
       </section>
 
@@ -535,14 +631,13 @@
           </div>
           <div class="card">
             <div class="card-hd">
-              <div class="card-title">桌面灵动岛 v5.1 使用说明</div>
-              <span class="badge direct">超清矢量 + 弹性展开</span>
+              <div class="card-title">桌面灵动岛使用说明</div>
             </div>
             <div style="color:var(--muted);font-size:12.5px;line-height:1.9">
-              • <strong>屏幕顶部自由拖动</strong>：按住灵动岛空白处可在屏幕最顶部左右拖动到顺手的位置，点「居中」或右键托盘一键回中。<br/>
-              • <strong>两种极简形态</strong>：点击岛底「常驻模式 / 顶边半隐藏」自由切换；半隐藏时缩为顶边 8px 细条，绝不挡浏览器标签栏。<br/>
-              • <strong>一体化弹性展开</strong>：悬停或点击后顺滑变形为大岛，支持 IPPure 纯净度展示、一键固定直连/默认和节点下拉切换。<br/>
-              • <strong>实时活动微通知</strong>：切换线路后，岛体会弹出 2~3 秒结果反馈（已生效 / 待应用 / 失败）后自动缩回。
+              • <strong>固定应用出口</strong>　悬停展开胶囊，选择固定节点或固定直连。「跟随默认」可解除固定。已预选的策略需在启用分流后回到实时分流页点击「应用」。<br/>
+              • <strong>检查分流</strong>　兜底 IP 和固定 IP 来自独立节点探测。实际出口来自应用的外网连接。「待验证」时请访问新网页，等固定规则和出口均匹配后会显示「已生效」。<br/>
+              • <strong>调整位置与范围</strong>　沿标题栏拖动胶囊，点「居中」复位。可切换悬停淡入、常驻显示、顶边半隐藏，以及全部窗口或仅当前窗。<br/>
+              • <strong>隐藏与恢复</strong>　点「隐藏此应用」隐藏同进程的所有胶囊，在「灵动岛设置」点击「恢复显示」即可找回。
             </div>
           </div>
         </div>
@@ -584,10 +679,11 @@
     }
 
     const titles = {
-      routes: ['实时应用分流', '严格规则模式 · 已观测连接路由偏差监测 · 支持自定义兜底节点'],
+      routes: ['实时应用分流', '查看应用的实时连接、流量和出口'],
       nodes: ['兜底节点选择与测速', '一键全节点测速、切换兜底出口节点、查看各节点 IPPure 纯净度'],
       ip: ['IPPure.com 原生纯净度监测', '实时获取 IPPure 风险系数、原生住宅/广播属性与 ASN 运营商'],
-      clients: ['多客户端接入与一键配置', '自动扫描本机 mihomo 系客户端，支持页面内一键完成本地配置'],
+      clients: ['多客户端接入', '识别本机客户端、控制端口与认证状态'],
+      hud: ['灵动岛设置', '选择哪些应用窗口显示悬浮胶囊'],
       export: ['规则导出与胶囊说明', '导出标准 mihomo 规则集，查看 v4 零卡顿悬浮胶囊模式说明'],
     };
 
@@ -598,11 +694,54 @@
         document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
         document.getElementById('headerTitle').textContent = titles[v][0];
         document.getElementById('headerSub').textContent = titles[v][1];
-        if (v === 'clients' && !scriptText) loadOverrideScript();
+        if (v === 'clients') {
+          prepareScript();
+          const active = statusData && currentInstaller(statusData);
+          if (active) installClient.value = active.id;
+          updateInstallHint();
+        }
         if (v === 'export') loadExportYaml();
         if (v === 'nodes') renderNodesGrid();
       };
     });
+
+    const hudNames = new Map([['mspaint.exe', '画图'], ['winword.exe', 'Word']]);
+    let hiddenKey = '';
+    function renderHiddenApps(names) {
+      const key = JSON.stringify(names);
+      if (key === hiddenKey) return;
+      hiddenKey = key;
+      document.getElementById('hiddenCount').textContent = names.length;
+      document.getElementById('hudPresets').innerHTML = [...hudNames]
+        .filter(([name]) => !names.includes(name))
+        .map(([name, label]) => `<button class="btn sm" data-hide-app="${name}">隐藏 ${label}</button>`).join('');
+      document.getElementById('hiddenList').innerHTML = names.map(name =>
+        `<div class="row hud-item"><div>${esc(hudNames.get(name) || '')} <code>${esc(name)}</code></div>
+          <button class="btn sm" data-restore-app="${esc(name)}">恢复显示</button></div>`
+      ).join('') || '<p class="discovery-help">当前没有隐藏的应用。</p>';
+    }
+
+    async function changeHudVisibility(processName, hidden) {
+      try {
+        const data = await api('/api/hud/hidden', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ processName, hidden }),
+        });
+        if (statusData) statusData.hidden_apps = data.hidden_apps;
+        renderHiddenApps(data.hidden_apps);
+        toast(processName + (hidden ? ' 已隐藏灵动岛' : ' 已恢复显示'));
+        await refreshAll(true);
+        return true;
+      } catch (e) { toast(e.message); return false; }
+    }
+
+    document.getElementById('hideForm').onsubmit = async e => {
+      e.preventDefault();
+      const field = document.getElementById('hideName');
+      const name = field.value.trim();
+      if (!name) return;
+      if (await changeHudVisibility(/\.exe$/i.test(name) ? name : name + '.exe', true)) field.value = '';
+    };
 
     async function loadOverrideScript() {
       const r = await api('/api/override-script');
@@ -614,13 +753,33 @@
       exportYamlText = r.yaml;
       document.getElementById('exportYamlPre').textContent = exportYamlText;
     }
-    function copyOverrideScript() { copyText(scriptText, '通用覆写脚本已复制'); }
+    function prepareScript() {
+      if (!scriptText) loadOverrideScript().catch(() => {
+        document.getElementById('overrideScriptPre').textContent = '读取失败，请检查 RouteHUD 后台。';
+      });
+    }
+    async function copyOverrideScript() {
+      try {
+        if (!scriptText) await loadOverrideScript();
+        await copyText(scriptText, '已复制，在客户端新建 JavaScript 覆写并粘贴');
+      } catch {
+        document.querySelector('[data-view=clients]').click();
+        const details = document.getElementById('scriptDetails');
+        details.open = true;
+        details.scrollIntoView({ block: 'center' });
+        toast('复制失败，请在下方查看脚本');
+      }
+    }
     function copyExportYaml() { copyText(exportYamlText, '规则 YAML 已复制'); }
 
     async function checkIp(force = false) {
+      if (!statusData?.connected) return toast('请先连接控制器');
+      const endpoint = statusData.controller_url;
       if (force) toast('正在调用 ippure.com 检测出口纯净度…');
       try {
-        ipData = await api('/api/ip-check' + (force ? '?force=1' : ''));
+        const result = await api('/api/ip-check' + (force ? '?force=1' : ''));
+        if (!statusData?.connected || endpoint !== statusData.controller_url) return;
+        ipData = result;
         renderIp();
         if (force) {
           toast(`IPPure 检测完成：${ipData.ip}（风险分 ${ipData.fraudScore ?? '-'} · ${ipData.envLabel}）`);
@@ -685,15 +844,122 @@
       return `<span class="badge ${cls}">${ms} ms</span>`;
     }
 
+    let startingTest = false;
+    function renderTestProgress(s) {
+      const job = s.node_test;
+      const busy = startingTest || job?.running;
+      for (const id of ['btnTestAllDelay', 'btnDelayOnly']) {
+        document.getElementById(id).disabled = !!busy || !s.connected || !s.nodes?.length;
+      }
+      const bar = document.getElementById('nodeProgressBar');
+      bar.hidden = !job?.running;
+      document.getElementById('stopNodeTest').hidden = !job?.running;
+      const label = document.getElementById('nodeProgressText');
+      if (!job) {
+        label.textContent = startingTest ? '正在启动检测…' : '通过各节点独立访问 IPPure，纯净度为 100 减去风险分。';
+        return;
+      }
+      bar.max = job.total;
+      bar.value = job.completed;
+      const title = job.running ? '检测中' : job.message || '检测完成';
+      label.textContent = `${title} · 已检测 ${job.completed}/${job.total} · 成功 ${job.completed - job.failed} · 失败 ${job.failed}`;
+    }
+
+    let pendingFallback = '';
+    let fallbackKey = '';
+    let fallbackOptionsKey = '';
+    let switchingFallback = false;
+
+    function selectFallback(name) {
+      if (!statusData?.fallback?.choices.some(choice => choice.name === name)) return;
+      pendingFallback = name;
+      document.querySelector('[data-view=nodes]').click();
+      document.getElementById('fallbackChoice').value = name;
+      document.querySelector('.fallback-picker').scrollIntoView({ block: 'nearest' });
+      document.getElementById('applyFallback').focus({ preventScroll: true });
+    }
+
+    function renderFallback(s) {
+      const f = s.fallback;
+      const choices = f?.choices || [];
+      const key = JSON.stringify([s.client_identity, f?.group, f?.selected]);
+      if (key !== fallbackKey || !choices.some(c => c.name === pendingFallback)) pendingFallback = '';
+      fallbackKey = key;
+      const select = document.getElementById('fallbackChoice');
+      const status = document.getElementById('fallbackStatus');
+      const apply = document.getElementById('applyFallback');
+      const current = f?.selected || '';
+      const leaf = f?.leaf && f.leaf !== current ? ' → ' + f.leaf : '';
+      status.textContent = !s.connected ? '请先连接代理客户端。' :
+        s.mode !== 'rule' ? '请先切换至规则模式。' :
+        !f ? '未找到生效的 MATCH 兜底规则，请在客户端检查规则或启用 RouteHUD 覆写。' :
+        !choices.length ? '当前兜底为 ' + f.group + '，该策略不支持手动选择。' :
+        f.group + ' · 当前 ' + current + leaf + (f.strict ? ' · 作用于跟随默认的应用' : ' · 同一策略组的其他规则也会使用此选择');
+      const optionsKey = JSON.stringify([key, choices, current, s.node_delays]);
+      if (fallbackOptionsKey !== optionsKey && (document.activeElement !== select || key !== select.dataset.key)) {
+        fallbackOptionsKey = optionsKey;
+        select.dataset.key = key;
+        select.replaceChildren();
+        if (!choices.some(c => c.name === current)) select.add(new Option(current || '暂无可选策略', ''));
+        for (const [kind, label] of [['auto','自动策略'], ['group','客户端策略组'], ['direct','直连'], ['node','固定节点']]) {
+          const members = choices.filter(c => c.kind === kind);
+          if (!members.length) continue;
+          const section = document.createElement('optgroup');
+          section.label = label;
+          for (const { name } of members) {
+            const delay = s.node_delays?.[name];
+            section.append(new Option(name + (delay > 0 ? ' · ' + delay + ' ms' : ''), name));
+          }
+          select.append(section);
+        }
+      }
+      const desired = pendingFallback || current;
+      if (select.value !== desired) select.value = desired;
+      select.disabled = switchingFallback || !choices.length;
+      apply.disabled = select.disabled || !pendingFallback || pendingFallback === current;
+      apply.textContent = switchingFallback ? '切换中…' : '应用兜底';
+    }
+
+    document.getElementById('fallbackChoice').onchange = e => {
+      pendingFallback = e.target.value;
+      renderNodesGrid();
+    };
+    document.getElementById('applyFallback').onclick = async () => {
+      if (switchingFallback || !pendingFallback) return;
+      const s = statusData;
+      const choice = pendingFallback;
+      switchingFallback = true;
+      renderNodesGrid();
+      try {
+        const result = await api('/api/default-node', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodeName: choice, group: s.fallback.group, client: s.client_identity }),
+        });
+        pendingFallback = '';
+        toast(result.message);
+        await refreshAll(true, true);
+        if (statusData?.client_identity === s.client_identity) checkIp(true);
+      } catch (err) {
+        toast(err.message);
+        await refreshAll(true, true);
+      } finally {
+        switchingFallback = false;
+        renderNodesGrid();
+      }
+    };
+
     function renderNodesGrid() {
       const s = statusData;
       if (!s) return;
+      renderTestProgress(s);
+      renderFallback(s);
       const nodes = s.nodes || [];
       document.getElementById('navNodesCount').textContent = nodes.length;
       const q = (document.getElementById('nodeSearchInput')?.value || '').trim().toLowerCase();
       const delays = s.node_delays || {};
       const purities = s.node_purities || {};
-      const activeLeaf = s.rl_default_leaf_node || '';
+      const activeLeaf = s.fallback?.leaf || '';
+      const eligible = new Set((s.fallback?.choices || []).filter(c => c.kind === 'node').map(c => c.name));
 
       const filtered = nodes.filter(n => !q || n.toLowerCase().includes(q));
       const grid = document.getElementById('nodesGrid');
@@ -704,12 +970,18 @@
 
       grid.innerHTML = filtered.map(n => {
         const isCurrent = n === activeLeaf;
-        const p = purities[n];
-        const purityHtml = p
-          ? `<span class="badge ${p.envLevel==='clean'?'direct':p.envLevel==='datacenter'?'warn':'leak'}">IPPure 风险 ${p.fraudScore} · ${esc(p.envLabel)}</span>`
-          : `<span class="badge" style="color:var(--muted)">未测纯净度</span>`;
+        const selected = pendingFallback === n || (!pendingFallback && s.fallback?.selected === n);
+        const p = Object.hasOwn(purities, n) ? purities[n] : null;
+        const level = p?.envLevel === 'clean' ? 'direct' : p?.envLevel === 'risk' ? 'leak' : 'warn';
+        let purityHtml = '<span class="badge" style="color:var(--muted)">未测纯净度</span>';
+        if (p?.pending) purityHtml = '<span class="badge proxy">等待检测…</span>';
+        else if (p?.error) purityHtml = `<span class="badge warn">${esc(p.error)}</span>`;
+        else if (Number.isFinite(p?.purityScore)) {
+          purityHtml = `<span class="badge ${level}">纯净度 ${p.purityScore}/100 · 风险 ${esc(p.fraudScore)}</span>
+            <span class="badge">${esc(p.envLabel)}</span>`;
+        }
         return `
-          <div class="card ${isCurrent ? 'active-card' : ''}">
+          <div class="card ${selected ? 'active-card' : ''}">
             <div class="card-hd">
               <div class="card-title" style="font-size:13px">${esc(n)}</div>
               ${fmtDelayBadge(delays[n])}
@@ -720,93 +992,203 @@
               ${p?.ip ? `<span class="badge" style="font-family:Consolas,monospace">${esc(p.ip)}</span>` : ''}
             </div>
             <div class="row">
-              <button class="btn ${isCurrent ? '' : 'primary'} sm js-set-fallback" data-node="${esc(n)}">
-                ${isCurrent ? '重测纯净度' : '设为兜底并测纯净度'}
+              <button class="btn sm js-set-fallback" data-node="${esc(n)}" ${!eligible.has(n) || switchingFallback || selected ? 'disabled' : ''}>
+                ${!eligible.has(n) ? '兜底组不可选' : selected ? (pendingFallback === n && s.fallback.selected !== n ? '待应用' : '当前兜底') : '选为兜底'}
               </button>
-              <button class="btn sm js-test-delay" data-node="${esc(n)}">测速</button>
+              <button class="btn sm js-test-delay" data-node="${esc(n)}" ${s.node_test?.running || startingTest ? 'disabled' : ''}>测速 + 纯净度</button>
             </div>
           </div>
         `;
       }).join('');
     }
 
-    async function changeFallbackNode(nodeName, alsoCheckPurity = true) {
-      if (!nodeName) return;
-      try {
-        const r = await api('/api/default-node', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nodeName }),
-        });
-        toast(r.message);
-        await refreshAll();
-        if (alsoCheckPurity) setTimeout(() => checkIp(true), 600);
-      } catch (e) { toast('切换兜底节点失败: ' + e.message); }
-    }
-
-    async function testSingleNodeDelay(nodeName) {
+    async function testAllNodeDelays(purity, nodeName) {
+      if (startingTest || statusData?.node_test?.running) return;
+      startingTest = true;
+      renderNodesGrid();
       try {
         const r = await api('/api/nodes/delay', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nodes: [nodeName] }),
+          body: JSON.stringify({ purity, nodes: nodeName ? [nodeName] : undefined }),
         });
-        const ms = r.delays?.[nodeName];
-        toast(`${nodeName}: ${ms ? ms + ' ms' : '超时'}`);
+        if (r.test) statusData.node_test = r.test;
+        else toast('节点测速完成');
         await refreshAll();
+      } catch (e) { toast('检测失败 ' + e.message); }
+      finally {
+        startingTest = false;
         renderNodesGrid();
-      } catch (e) { toast('测速失败: ' + e.message); }
-    }
-
-    async function testAllNodeDelays() {
-      const btn = document.getElementById('btnTestAllDelay');
-      btn.disabled = true;
-      btn.textContent = '测速中…';
-      try {
-        await api('/api/nodes/delay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        toast('全部节点测速完成！');
-        await refreshAll();
-        renderNodesGrid();
-      } catch (e) {
-        toast('测速失败: ' + e.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '⚡ 全部节点测速';
       }
     }
 
-    async function runAutoSetup(step) {
+    document.getElementById('stopNodeTest').onclick = async () => {
       try {
-        const r = await api('/api/clients/auto-setup', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ step }),
-        });
-        toast(r.message);
-        setTimeout(refreshAll, 4500);
-      } catch (e) { toast('执行失败: ' + e.message); }
+        await api('/api/nodes/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    };
+
+    const installClient = document.getElementById('installClient');
+    const installCurrent = document.getElementById('installCurrent');
+    const installSelected = document.getElementById('installSelected');
+    const cancelInstall = document.getElementById('cancelInstall');
+    const dismissInstall = document.getElementById('dismissInstall');
+    let installBusy = false;
+    let dismissedResult = '';
+    let installOptionsKey = '';
+
+    function currentInstaller(s) {
+      const id = s.clients?.find(c => c.active)?.id || s.controller_source;
+      return s.setup?.clients?.find(c => c.id === id);
     }
 
-    function renderClients() {
-      const clients = statusData?.clients || [];
-      document.getElementById('navClientsCount').textContent = clients.filter(c => c.found).length;
-      document.getElementById('clientsGrid').innerHTML = clients.map(c => `
-        <div class="card ${c.active ? 'active-card' : ''}">
-          <div class="card-hd">
-            <div class="card-title">
-              <span>${esc(c.name)}</span>
-              <span class="badge ${c.found ? 'direct' : ''}">${c.found ? '已检测' : '未检测到'}</span>
-              ${c.active ? '<span class="badge proxy">当前连接</span>' : ''}
-            </div>
-            <button class="btn ${c.active ? '' : 'primary'} sm js-select-client" data-client="${esc(c.id)}">
-              ${c.active ? '重新连接' : '一键连接'}
-            </button>
-          </div>
-          <div style="color:var(--muted);font-size:12px">${esc(c.desc)}</div>
-          <div class="kv-grid" style="margin-top:10px">
-            <div class="kv"><div class="kv-k">控制器地址</div><div class="kv-v" style="font-family:Consolas,monospace;font-size:12px">${esc(c.external_controller)}</div></div>
-            <div class="kv"><div class="kv-k">TUN / 模式</div><div class="kv-v" style="font-size:12px">${c.found ? `${c.tun_enable ? 'TUN 已开' : 'TUN 未开'} · ${esc(c.mode || '未知')}` : '—'}</div></div>
-          </div>
-        </div>
-      `).join('');
+    function updateInstallHint() {
+      installSelected.disabled = !installClient.value || installClient.disabled;
+      document.getElementById('installHint').textContent = installClient.value === 'clash-for-windows'
+        ? '实验支持。请先选中在线订阅，使用兼容的 mihomo 内核。绑定后需刷新订阅。'
+        : '若客户端正在运行，从托盘正常退出一次即可自动完成。看到绑定完成提示后再打开客户端。';
     }
+    installClient.onchange = updateInstallHint;
+
+    function renderInstaller(s) {
+      const clients = s.setup?.clients || [];
+      const active = currentInstaller(s);
+      const task = s.setup?.task;
+      const waiting = task?.status === 'waiting';
+      const key = JSON.stringify(clients);
+      if (key !== installOptionsKey) {
+        installOptionsKey = key;
+        const selected = installClient.value;
+        installClient.replaceChildren(new Option('请选择要绑定的客户端', ''), ...clients.map(c => new Option(c.name, c.id)));
+        if (clients.some(c => c.id === selected)) installClient.value = selected;
+        else if (active) installClient.value = active.id;
+        else if (!s.connected && clients.length === 1) installClient.value = clients[0].id;
+      }
+      document.getElementById('installManager').hidden = !clients.length;
+      installCurrent.hidden = !active;
+      installCurrent.disabled = installClient.disabled = installBusy || !!waiting;
+      updateInstallHint();
+      cancelInstall.disabled = installBusy;
+      const result = document.getElementById('installResult');
+      result.hidden = !task || dismissedResult === JSON.stringify(task);
+      if (!task) return;
+      const label = clients.find(c => c.id === task.id)?.name || task.id;
+      const status = { waiting: '等待退出', installed: '已绑定，等待验证', verified: '覆写已加载', error: '绑定失败' };
+      document.getElementById('installResultTitle').textContent = label + ' · ' + status[task.status];
+      document.getElementById('installMessage').textContent = task.message;
+      result.classList.toggle('err', task.status === 'error');
+      result.classList.toggle('live', task.status !== 'error');
+      cancelInstall.hidden = !waiting;
+      dismissInstall.hidden = waiting;
+    }
+
+    async function submitSetup(step, clientId) {
+      if (!clientId || installBusy) return;
+      installBusy = true;
+      dismissedResult = '';
+      renderInstaller(statusData);
+      try {
+        const result = await api('/api/clients/auto-setup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-RouteHUD-Setup': '__ROUTEHUD_SETUP_TOKEN__' },
+          body: JSON.stringify({ step, clientId }),
+        });
+        if (step === 'controller') {
+          toast(result.message);
+          setTimeout(() => refreshAll(true, true), 4500);
+          return;
+        }
+        statusData.setup = result;
+        if (step === 'cancel') {
+          toast(result.task ? '安装任务状态已变化' : '已取消等待');
+          renderConnection(statusData);
+        } else {
+          setup.hidden = true;
+          renderConnection(statusData);
+        }
+      } catch (e) { toast(e.message); }
+      finally {
+        installBusy = false;
+        renderInstaller(statusData);
+        if (statusData.setup?.task) document.getElementById('installResult').scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function configureFlClash() {
+      if (confirm('此操作将退出并重启 FlClash，开启本机控制器。确认继续？')) submitSetup('controller', 'flclash');
+    }
+    installCurrent.onclick = () => submitSetup('bind', currentInstaller(statusData)?.id);
+    installSelected.onclick = () => submitSetup('bind', installClient.value);
+    cancelInstall.onclick = () => submitSetup('cancel', statusData.setup?.task?.id);
+    dismissInstall.onclick = () => {
+      dismissedResult = JSON.stringify(statusData.setup?.task);
+      renderInstaller(statusData);
+    };
+
+    let clientCards = '';
+    const detectionLabels = {
+      auth: '需要密钥', ready: '可连接', connected: '已连接', offline: '未运行',
+      'no-controller': '未发现控制器', ambiguous: '请选择控制器',
+      blocked: '已排除', invalid: '端口不匹配', unavailable: '无法检测',
+    };
+
+    function renderClients() {
+      const s = statusData;
+      const clients = s.clients || [];
+      renderInstaller(s);
+      const automatic = s.selection_mode === 'auto';
+      const needsRestart = !s.selection_mode;
+      document.getElementById('autoClient').disabled = automatic || needsRestart;
+      document.getElementById('rescanClients').hidden = needsRestart;
+      document.getElementById('discoveryTitle').textContent =
+        (automatic ? '自动跟随' : '手动指定') + ' · ' + (s.client_name || '检测中') + ' · ' +
+        (s.connected ? '已连接' : detectionLabels[s.detection_status] || '未连接');
+      document.getElementById('navClientsCount').textContent = clients.filter(c => c.running).length;
+      document.getElementById('flclashSetup').hidden = !clients.some(c => c.id === 'flclash' && c.found &&
+        (c.active || (!s.connected && !clients.some(other => other.running))));
+      const grid = document.getElementById('clientsGrid');
+      if (needsRestart) {
+        document.getElementById('discoveryTitle').textContent = '请重新启动 RouteHUD 以启用自动识别';
+        document.getElementById('flclashSetup').hidden = true;
+        return;
+      }
+      const showInstalled = !clients.some(c => c.running);
+      const html = clients.filter(c => c.running || c.active || (showInstalled && c.found)).map(c => {
+        const connected = c.active && s.connected;
+        const needsKey = !connected && c.status === 'auth' && (!c.has_secret || c.active);
+        const status = connected ? '已连接' : detectionLabels[c.status] || '未连接';
+        const address = c.external_controller || '—';
+        const badge = connected ? 'direct' : c.status === 'auth' ? 'warn' : c.running ? 'proxy' : '';
+        const mode = connected ? s.mode : c.mode;
+        const tun = connected ? s.tun_enable : c.tun_enable;
+        const enabled = !connected && ['auth', 'ready'].includes(c.status);
+        return `
+          <div class="card ${c.active ? 'active-card' : ''}">
+            <div class="card-hd">
+              <div class="card-title">${esc(c.name)} <span class="badge ${badge}">${esc(status)}</span></div>
+              ${enabled ? `<button class="btn primary sm js-select-client" data-client="${esc(c.id)}" data-endpoint="${needsKey ? esc(address) : ''}">${needsKey ? '填写密钥' : '连接'}</button>` : ''}
+            </div>
+            <div class="discovery-help">${esc(c.desc)}</div>
+            <div class="kv-grid">
+              <div class="kv"><div class="kv-k">控制器</div><div class="kv-v">${esc(address)}</div></div>
+              <div class="kv"><div class="kv-k">TUN / 模式</div><div class="kv-v">${connected ? esc((tun == null ? '未知' : tun ? '已开启' : '未开启') + ' · ' + (mode || '未知')) : '—'}</div></div>
+            </div>
+          </div>`;
+      }).join('');
+      const content = html || '<div class="empty">尚未识别到客户端，可手动指定本机控制器。</div>';
+      if (clientCards !== content) {
+        grid.innerHTML = content;
+        clientCards = content;
+      }
+    }
+
+    document.getElementById('autoClient').addEventListener('click', () => selectClient('auto'));
+    document.getElementById('rescanClients').addEventListener('click', async e => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      button.textContent = '检测中…';
+      try { await refreshAll(true, true); }
+      finally { button.disabled = false; button.textContent = '重新检测'; }
+    });
 
     async function selectClient(clientId) {
       try {
@@ -815,12 +1197,12 @@
           body: JSON.stringify({ clientId }),
         });
         toast(r.message);
-        await refreshAll();
-        checkIp(true);
+        await refreshAll(true);
       } catch (e) { toast('切换失败: ' + e.message); }
     }
 
     async function connectCustomClient() {
+      if (!statusData?.selection_mode) return toast('请先重新启动 RouteHUD 后台');
       const controllerUrl = document.getElementById('customUrl').value.trim();
       const secret = document.getElementById('customSecret').value;
       if (!controllerUrl) return toast('请先输入控制器地址');
@@ -829,9 +1211,9 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ clientId: 'custom', controllerUrl, secret }),
         });
+        document.getElementById('customSecret').value = '';
         toast(r.message);
-        await refreshAll();
-        checkIp(true);
+        await refreshAll(true);
       } catch (e) { toast('连接失败: ' + e.message); }
     }
 
@@ -865,12 +1247,12 @@
       if (ok) document.getElementById('manualInput').value = '';
     };
 
-    async function setRoute(processName, val) {
+    async function setRoute(processName, val, draft = false) {
       const target = val === 'default' ? { kind: 'default' } : val === 'direct' ? { kind: 'direct' } : { kind: 'node', name: val.slice(5) };
       try {
         const r = await api('/api/app-route', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ processName, target, closeExisting: true }),
+          body: JSON.stringify({ processName, target, closeExisting: !draft, draft, client: statusData.client_identity }),
         });
         toast(`${processName}: ${r.message}`);
         await refreshAll(true);
@@ -900,28 +1282,117 @@
       } catch (e) { toast('切换模式失败: ' + e.message); }
     }
 
+    function canRoute(s) {
+      return !!(s?.connected && s.override_ready && s.mode === 'rule');
+    }
+
+    const setup = document.getElementById('routingSetup');
+    const importLink = document.getElementById('sparkleImport');
+    const importParams = new URLSearchParams({ url: 'http://127.0.0.1:17080/RouteHUD.js', name: 'RouteHUD' });
+    importLink.href = 'sparkle://install-override?' + importParams;
+
+    function openSetup() {
+      const s = statusData;
+      if (!s?.connected || s.override_ready) return;
+      const sparkle = s.controller_source === 'sparkle' || s.clients?.some(c => c.active && c.id === 'sparkle');
+      importLink.hidden = !sparkle;
+      document.getElementById('setupTitle').textContent = s.client_name + ' · 启用应用分流';
+      const supported = currentInstaller(s);
+      document.getElementById('setupSteps').textContent = supported
+        ? '点「一键添加并绑定」，然后从托盘退出 ' + supported.name + '。RouteHUD 会自动备份并绑定当前订阅，完成后重新打开客户端即可。'
+        : sparkle ? '在 Sparkle 确认导入后，勾选当前订阅的 RouteHUD 覆写并保存。'
+        : '未识别到支持自动绑定的配置目录。支持 JavaScript 覆写的客户端可复制脚本并应用到当前订阅。';
+      importLink.textContent = supported ? '改用 Sparkle 手动导入' : '在 Sparkle 中导入';
+      prepareScript();
+      setup.hidden = false;
+      document.getElementById('openSetup').hidden = true;
+      setup.scrollIntoView({ block: 'nearest' });
+    }
+
+    document.getElementById('closeSetup').onclick = () => {
+      setup.hidden = true;
+      renderConnection(statusData);
+    };
+    document.getElementById('verifySetup').onclick = async () => {
+      const ok = await refreshAll(true, true);
+      if (!ok) return toast('检查失败，请稍后重试');
+      if (!statusData.connected) return toast('等待客户端重新连接');
+      if (statusData.setup?.task?.status === 'waiting') return toast(statusData.setup.task.message);
+      if (!statusData.override_ready) return toast('尚未检测到覆写，请检查绑定结果和当前订阅。');
+      toast(canRoute(statusData) ? '应用分流已启用' : '覆写已启用，请切换到规则模式');
+    };
+
+    let connectionHtml = '';
+    function renderConnection(s) {
+      const banner = document.getElementById('globalBanner');
+      const active = s.clients?.find(c => c.active);
+      const button = (id, text) => `<button class="btn primary sm" id="${id}">${text}</button>`;
+      let html = '';
+      if (!s.selection_mode) {
+        html = '<div class="banner">请重新启动 RouteHUD 以加载新版后台。</div>';
+      } else if (!s.connected) {
+        const needsKey = s.detection_status === 'auth' && active?.external_controller;
+        const action = needsKey ? button('enterSecret', '填写密钥') : button('showClients', '多客户端接入');
+        const label = detectionLabels[s.detection_status] || '未连接';
+        html = `<div class="banner err"><div><strong>${esc(s.client_name)} · ${esc(label)}</strong>
+          <div class="discovery-help">${esc(s.error || '请先打开代理客户端，RouteHUD 会自动检测。')}</div></div>${action}</div>`;
+      } else if (!s.override_ready) {
+        html = `<div class="banner live"><div><strong>${esc(s.client_name)} 已连接 · 实时监控中</strong>
+          <div class="discovery-help">正在使用客户端原有规则。需要为应用指定直连或节点时，再启用分流。</div></div>
+          ${button('openSetup', '启用应用分流')}</div>`;
+      } else if (s.mode !== 'rule') {
+        html = '<div class="banner">已检测到 RouteHUD 覆写，切换到规则模式后即可按应用分流。</div>';
+      }
+      if (connectionHtml !== html) {
+        connectionHtml = html;
+        banner.innerHTML = html;
+      }
+      if (!s.connected || s.override_ready) setup.hidden = true;
+      const openButton = document.getElementById('openSetup');
+      if (openButton) openButton.hidden = !setup.hidden || s.setup?.task?.status === 'waiting';
+    }
+
+    document.getElementById('globalBanner').onclick = e => {
+      const id = e.target.id;
+      if (id === 'openSetup') return openSetup();
+      if (id === 'showClients' || id === 'enterSecret') document.querySelector('[data-view=clients]').click();
+      if (id === 'enterSecret') showSecretForm(statusData.clients.find(c => c.active)?.external_controller);
+    };
+
+    function showSecretForm(endpoint) {
+      document.getElementById('manualSettings').open = true;
+      document.getElementById('customUrl').value = endpoint || '';
+      const field = document.getElementById('customSecret');
+      field.value = '';
+      field.focus();
+    }
+
     function renderStatus() {
       const s = statusData;
       if (!s) return;
       document.getElementById('sideStatus').innerHTML = `
         <div class="side-row">
           <span><span class="dot ${s.connected ? 'ok' : 'err'}"></span>${esc(s.client_name || 'mihomo')}</span>
-          <span style="font-size:10.5px;color:var(--muted)">${esc(s.version || (s.connected ? '已连' : '断开'))}</span>
+          <span style="font-size:10.5px;color:var(--muted)">${esc(s.version || (s.connected ? '已连' : detectionLabels[s.detection_status] || '断开'))}</span>
         </div>
         <div class="side-row"><span>路由模式</span><span style="color:${s.mode==='rule'?'#86efac':'#fcd34d'}">${s.mode==='rule'?'规则模式':esc(s.mode||'未知')}</span></div>
-        <div class="side-row"><span>TUN 接管</span><span style="color:${s.tun_enable?'#86efac':'#fcd34d'}">${s.tun_enable?'已开启':'未开启'}</span></div>
+        <div class="side-row"><span>TUN 接管</span><span style="color:${s.tun_enable?'#86efac':'#fcd34d'}">${!s.connected || s.tun_enable == null ? '未知' : s.tun_enable ? '已开启' : '未开启'}</span></div>
         <div class="side-row"><span>覆写槽位</span><span style="color:${s.override_ready?'#86efac':'#fcd34d'}">${s.override_ready?`${s.used_slots}/${s.rl_slot_count} 已用`:'未启用'}</span></div>
       `;
 
       document.getElementById('modeRuleBtn').style.display = (s.connected && s.mode && s.mode !== 'rule') ? 'inline-flex' : 'none';
+      for (const field of document.querySelectorAll('#defaultModeSeg button, #fallbackNodeSelect, #manualAddBtn')) {
+        field.disabled = !s.connected;
+      }
       const activeDefault = s.rl_default_now === 'DIRECT' ? 'direct' : s.rl_default_now ? 'proxy' : s.default_mode;
       document.querySelectorAll('#defaultModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mode === activeDefault));
 
       // 更新顶部快捷兜底节点下拉框
       const fbSel = document.getElementById('fallbackNodeSelect');
-      const choices = s.rl_default_group_choices?.length ? s.rl_default_group_choices : (s.nodes || []);
+      const choices = (s.fallback?.choices || []).map(choice => choice.name);
+      fbSel.disabled = !choices.length;
       const delays = s.node_delays || {};
-      const curLeaf = s.rl_default_leaf_node || '';
+      const curLeaf = s.fallback?.selected || '';
       if (document.activeElement !== fbSel) {
         fbSel.innerHTML = choices.map(n => {
           const d = delays[n];
@@ -930,39 +1401,45 @@
         }).join('');
       }
 
-      const banner = document.getElementById('globalBanner');
-      if (!s.connected) {
-        banner.innerHTML = `<div class="banner err"><div><strong>未连接到 ${esc(s.client_name)} (${esc(s.controller_url)})</strong><div style="font-size:11.5px;color:var(--muted)">可切到「多客户端接入」一键开启本地配置或切换其他客户端。</div></div><button class="btn primary sm" onclick="document.querySelector('[data-view=clients]').click()">前往一键配置</button></div>`;
-      } else if (!s.override_ready) {
-        banner.innerHTML = `<div class="banner"><div><strong>已连上 ${esc(s.client_name)}！还差一步绑定 RouteHUD 覆写脚本。</strong></div><button class="btn primary sm" onclick="document.querySelector('[data-view=clients]').click()">一键绑定脚本</button></div>`;
-      } else {
-        banner.innerHTML = '';
+      renderConnection(s);
+      renderHiddenApps(s.hidden_apps || []);
+      const ready = canRoute(s);
+      for (const id of ['routingControls', 'manualInput', 'manualAddBtn']) {
+        document.getElementById(id).hidden = !ready;
       }
-
-      document.getElementById('statSlotTag').textContent = `${s.used_slots || 0} / ${s.rl_slot_count || 8} 槽位`;
+      document.getElementById('monitorMode').textContent = ready ? '严格模式' : '监控模式';
+      document.getElementById('statSlotTag').textContent = ready ? `${s.used_slots || 0} / ${s.rl_slot_count} 槽位` : '';
+      document.getElementById('statBoundSub').textContent = ready ? '固定直连与固定节点即时热刷新' : '启用分流后可为应用指定出口';
       renderClients();
       renderNodesGrid();
     }
 
     function renderApps(force = false) {
       // 用户正在展开/操作应用路由下拉框时，仅在仍处于已连接状态时延后重绘；掉线则立即重绘禁用旧控件
-      if (!force && statusData?.connected && document.activeElement && document.activeElement.closest('#appsTableWrap select')) {
+      const ready = canRoute(statusData);
+      if (!force && ready && document.activeElement && document.activeElement.closest('#appsTableWrap select')) {
         return;
       }
       const totalConns = appsData.reduce((acc, a) => acc + a.active_connections, 0);
       const totalUp = appsData.reduce((acc, a) => acc + a.upload_bytes, 0);
       const totalDown = appsData.reduce((acc, a) => acc + a.download_bytes, 0);
       const boundCount = appsData.filter(a => a.configured_route.kind !== 'default').length;
-      const leakCount = appsData.filter(a => a.leak_warning).length;
+      const leakCount = ready ? appsData.filter(a => a.leak_warning).length : 0;
+      if (!ready && currentFilter !== 'all') {
+        currentFilter = 'all';
+        document.querySelectorAll('#filterSeg button').forEach(b => b.classList.toggle('active', b.dataset.f === 'all'));
+      }
+      document.getElementById('filterSeg').hidden = !ready;
 
       document.getElementById('navAppsCount').textContent = appsData.length;
       document.getElementById('statConnVal').textContent = `${totalConns} 条连接`;
       document.getElementById('statTrafficSub').textContent = `↑ ${fmtBytes(totalUp)} · ↓ ${fmtBytes(totalDown)}`;
-      document.getElementById('statBoundVal').textContent = `${boundCount} 个应用`;
+      document.getElementById('statBoundVal').textContent = ready ? `${boundCount} 个应用` : '未启用';
       const leakEl = document.getElementById('statLeakVal');
-      leakEl.textContent = `${leakCount} 异常`;
+      leakEl.textContent = ready ? `${leakCount} 异常` : '—';
       leakEl.style.color = leakCount > 0 ? 'var(--red)' : 'var(--green)';
-      document.getElementById('statLeakSub').textContent = leakCount > 0 ? '发现混合走向或直连泄漏，请检查标红应用' : '所有流量均按预期线路出站';
+      document.getElementById('statLeakSub').textContent = !statusData?.connected ? '等待控制器连接' :
+        !ready ? '启用应用分流后开始检测' : leakCount > 0 ? '发现路由偏差，请检查标红应用' : '已观测连接未发现路由偏差';
 
       const fBtns = document.querySelectorAll('#filterSeg button');
       fBtns[0].textContent = `全部 (${appsData.length})`;
@@ -988,7 +1465,8 @@
         return;
       }
 
-      const nodes = statusData?.nodes || [];
+      const hidden = new Set(statusData?.hidden_apps || []);
+      const nodes = statusData?.app_nodes || statusData?.nodes || [];
       const delays = statusData?.node_delays || {};
       const activeDefault = statusData?.rl_default_now === 'DIRECT' ? 'direct' : 'proxy';
 
@@ -997,17 +1475,24 @@
         const obHtml = item.actual_outbounds.length
           ? item.actual_outbounds.map(ob => `<span class="badge ${ob === 'DIRECT' ? 'direct' : 'proxy'}">${esc(ob)}</span>`).join('')
           : `<span class="badge" style="color:var(--muted)">空闲</span>`;
-        const leakHtml = item.leak_warning ? `<span class="badge leak">⚠ ${esc(item.leak_warning)}</span>` : '';
-        const pendingHtml = item.pending_apply
+        const leakHtml = ready && item.leak_warning ? `<span class="badge leak">⚠ ${esc(item.leak_warning)}</span>` : '';
+        const draft = item.draft_route;
+        const draftValue = draft?.kind === 'node' ? 'node:' + draft.name : 'direct';
+        const pendingHtml = draft
+          ? `<span class="badge warn">${ready ? '待应用' : '待启用'} · ${esc(draft.name || '固定直连')}</span>
+             ${ready ? `<button class="btn sm js-retry-route" data-proc="${esc(item.process_name)}" data-val="${esc(draftValue)}">应用</button>` : ''}
+             <button class="btn sm js-clear-draft" data-proc="${esc(item.process_name)}">取消预选</button>`
+          : ready && item.pending_apply
           ? `<span class="badge warn">⏳ 待应用</span><button class="btn sm js-retry-route" data-proc="${esc(item.process_name)}" data-val="${esc(curVal)}">重试</button>`
           : '';
-        const nodeOpts = nodes.length
+        const nodeOpts = ready && nodes.length
           ? `<optgroup label="固定走某个节点">${nodes.map(n => {
               const ms = delays[n];
               const tail = typeof ms === 'number' ? ` (${ms}ms)` : '';
               return `<option value="node:${esc(n)}" ${curVal === 'node:'+n ? 'selected' : ''}>节点: ${esc(n)}${tail}</option>`;
             }).join('')}</optgroup>`
           : '';
+        const isHidden = hidden.has(item.process_name.toLowerCase());
         const showSub = item.display_name && item.display_name !== item.process_name;
         return `<tr>
           <td>
@@ -1027,24 +1512,25 @@
             <div class="sub-line">↑ ${fmtBytes(item.upload_bytes)} · ↓ ${fmtBytes(item.download_bytes)}</div>
           </td>
           <td>
-            <select class="select js-app-route" data-proc="${esc(item.process_name)}" ${item.process_name === '未知进程' ? 'disabled title="缺少进程归属，无法按进程绑定"' : ''}>
+            ${ready ? `<select class="select js-app-route" data-proc="${esc(item.process_name)}" ${item.process_name === '未知进程' ? 'disabled title="缺少进程归属，无法按进程绑定"' : ''}>
               <option value="default" ${curVal === 'default' ? 'selected' : ''}>跟随默认（${activeDefault === 'direct' ? '直连' : '代理'}）</option>
               <option value="direct" ${curVal === 'direct' ? 'selected' : ''}>固定直连 (DIRECT)</option>
               ${nodeOpts}
-            </select>
+            </select>` : '<span class="sub-line">跟随客户端</span>'}
           </td>
           <td>
+            ${/\.exe$/i.test(item.process_name) ? `<button class="btn sm" data-${isHidden ? 'restore' : 'hide'}-app="${esc(item.process_name)}">${isHidden ? '恢复胶囊' : '隐藏胶囊'}</button>` : ''}
             <button class="btn sm js-close-conns" data-proc="${esc(item.process_name)}" ${item.active_connections === 0 ? 'disabled' : ''}>断开</button>
           </td>
         </tr>`;
       }).join('');
 
       wrap.innerHTML = `<table><thead><tr>
-        <th style="width:28%">应用 / 进程</th>
+        <th style="width:25%">应用 / 进程</th>
         <th style="width:25%">实际走向（实时）</th>
         <th style="width:14%">连接 / 流量</th>
-        <th style="width:23%">路由策略</th>
-        <th style="width:10%">操作</th>
+        <th style="width:20%">路由策略</th>
+        <th style="width:16%">操作</th>
       </tr></thead><tbody>${rows}</tbody></table>`;
     }
 
@@ -1053,13 +1539,20 @@
       const copyEl = e.target.closest('.js-copy-ip');
       if (copyEl) return copyText(copyEl.dataset.ip || '', '已复制 IP: ' + (copyEl.dataset.ip || ''));
       const fbBtn = e.target.closest('.js-set-fallback');
-      if (fbBtn) return changeFallbackNode(fbBtn.dataset.node, true);
+      if (fbBtn) return selectFallback(fbBtn.dataset.node);
       const delayBtn = e.target.closest('.js-test-delay');
-      if (delayBtn) return testSingleNodeDelay(delayBtn.dataset.node);
+      if (delayBtn) return testAllNodeDelays(true, delayBtn.dataset.node);
+      const hide = e.target.closest('[data-hide-app]');
+      if (hide) return changeHudVisibility(hide.dataset.hideApp, true);
+      const restore = e.target.closest('[data-restore-app]');
+      if (restore) return changeHudVisibility(restore.dataset.restoreApp, false);
       const clientBtn = e.target.closest('.js-select-client');
+      if (clientBtn?.dataset.endpoint) return showSecretForm(clientBtn.dataset.endpoint);
       if (clientBtn) return selectClient(clientBtn.dataset.client);
       const closeBtn = e.target.closest('.js-close-conns');
       if (closeBtn) return closeConns(closeBtn.dataset.proc);
+      const clearDraft = e.target.closest('.js-clear-draft');
+      if (clearDraft) return setRoute(clearDraft.dataset.proc, 'default', true);
       const retryBtn = e.target.closest('.js-retry-route');
       if (retryBtn) return setRoute(retryBtn.dataset.proc, retryBtn.dataset.val);
     });
@@ -1072,13 +1565,33 @@
     let refreshEpoch = 0;
     let pollTimer = null;
 
-    async function refreshAll(forceRender = false) {
+    async function refreshAll(forceRender = false, rescan = false) {
       const myEpoch = ++refreshEpoch;
       try {
-        const s = await api('/api/status');
+        const s = await api('/api/status' + (rescan ? '?rescan=1' : ''));
         if (myEpoch !== refreshEpoch) return;
+        const changed = !statusData || statusData.controller_url !== s.controller_url ||
+          statusData.client_name !== s.client_name || statusData.connected !== s.connected;
         statusData = s;
+        if (changed) {
+          setup.hidden = true;
+          document.getElementById('customSecret').value = '';
+          appsData = [];
+          ipData = null;
+          document.getElementById('statIpVal').textContent = '—';
+          document.getElementById('statIpVal').onclick = null;
+          document.getElementById('statIpSub').textContent = s.connected ? '正在查询…' : '等待控制器连接';
+          document.getElementById('statEnvBadge').textContent = '';
+          document.getElementById('ipDetailBox').textContent = '';
+          document.getElementById('ipExternalLinks').textContent = '';
+          renderApps(true);
+          if (s.connected && s.selection_mode) checkIp(false);
+        }
         renderStatus();
+        if (location.hash === '#setup' && s.connected) {
+          if (!s.override_ready) openSetup();
+          history.replaceState(null, '', location.pathname);
+        }
         if (statusData.connected) {
           const a = await api('/api/apps');
           if (myEpoch !== refreshEpoch) return;
@@ -1087,16 +1600,16 @@
           appsData = [];
         }
         renderApps(forceRender);
-      } catch (e) { console.error(e); }
+        return true;
+      } catch (e) { console.error(e); return false; }
     }
 
     async function pollLoop() {
       await refreshAll(false);
-      pollTimer = setTimeout(pollLoop, 2500);
+      pollTimer = setTimeout(pollLoop, statusData?.node_test?.running ? 1000 : 2500);
     }
 
     pollLoop();
-    checkIp(false);
   </script>
 </body>
 </html>

@@ -2,6 +2,22 @@
 
 All notable changes to **RouteHUD** are documented in this file.
 
+## [0.5-preview](https://github.com/Herowhale/RouteHUD/releases/tag/v0.5-preview) - 2026-12-11
+
+### Added
+
+- Windows x64 portable ZIP with an embedded, checksum-verified Node.js runtime and license.
+- Controller discovery for Sparkle named pipes, CokeCloud dynamic ports and other local mihomo clients. Discovery checks ownership and filters Cockpit Tools and RouteHUD probes.
+- Profile-specific setup for supported Sparkle, Party, Verge Rev, FlClash and experimental Clash for Windows layouts. Installation can wait for normal client exit, be cancelled or time out.
+- Separate HUD fallback and fixed-node IP probes, observed application routes, rule verification, draft selections and persistent per-app visibility settings.
+- Fallback selection from the active MATCH policy, provider-backed slots, cancellable node purity tests and latency results.
+
+### Changed
+
+- The launcher replaces a verified same-directory backend and reuses a running HUD. Exit the previous tray HUD before upgrading.
+- A selected node alone no longer marks a pin as verified. The HUD clears stale exit details on mixed routes and client changes.
+- [Getting started](./docs/GETTING_STARTED.md) and [Agent deployment](./docs/AGENT_DEPLOY.md) include upgrade, privacy and rollback guidance.
+
 ## [0.4.0-preview] - 2026-12-10
 
 ### Added

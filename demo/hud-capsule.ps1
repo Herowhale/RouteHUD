@@ -1,4 +1,4 @@
-﻿# RouteHUD Dynamic Island v5.4 — 支持「仅当前窗口 / 全部窗口」双模式切换
+﻿# RouteHUD Dynamic Island v0.5-preview — 支持「仅当前窗口 / 全部窗口」双模式切换
 # 特性：
 #   1. 两种附着范围一键切换（岛底按钮 & 托盘右键）：
 #      - 仅当前窗：只在当前活动窗口顶部显示灵动岛
@@ -17,7 +17,7 @@ $logPath = Join-Path $env:TEMP "routehud-capsule.log"
 function Write-Log([string]$msg) {
     try { Add-Content -Path $logPath -Value ("[{0}] {1}" -f (Get-Date -Format "HH:mm:ss"), $msg) -Encoding UTF8 } catch {}
 }
-Set-Content -Path $logPath -Value ("=== RouteHUD Dynamic Island v5.4 Start {0} (PID={1}) ===" -f (Get-Date), $PID) -Encoding UTF8
+Set-Content -Path $logPath -Value ("=== RouteHUD Dynamic Island v0.5-preview Start {0} (PID={1}) ===" -f (Get-Date), $PID) -Encoding UTF8
 
 $createdNew = $false
 $mutex = New-Object System.Threading.Mutex($true, "Global\RouteHUD_DynamicIsland_v5", [ref]$createdNew)
@@ -100,6 +100,7 @@ public static class RouteHudIslandWin32 {
 
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int SW_HIDE = 0;
     public const int SW_SHOWNA = 8;
@@ -400,28 +401,33 @@ $xaml = @"
               <StackPanel Grid.Column="0">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse x:Name="ExpDot" Width="7.5" Height="7.5" Fill="#3B82F6" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="ExpAppName" Text="RouteHUD" Foreground="{DynamicResource TextPrimary}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" FontWeight="Bold" MaxWidth="195" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="ExpAppName" Text="RouteHUD" Foreground="{DynamicResource TextPrimary}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" FontWeight="Bold" MaxWidth="166" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
                 <TextBlock x:Name="ExpProcMeta" Text="等待活动窗口…" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="10.5" Margin="14.5,2,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
-              <Border Grid.Column="1" VerticalAlignment="Top" CornerRadius="99" Padding="8.5,2.5" Background="{DynamicResource PillBadgeBg}" BorderBrush="{DynamicResource PillBadgeBorder}" BorderThickness="0.8">
-                <TextBlock x:Name="ExpStatusText" Text="代理" Foreground="#2563EB" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" FontWeight="SemiBold"/>
-              </Border>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button x:Name="BtnHideApp" Content="隐藏此应用" Style="{StaticResource IslandGhostBtn}" Margin="0,0,4,0" ToolTip="隐藏此应用的所有胶囊，可在管理面板的「灵动岛设置」中恢复"/>
+                <Border VerticalAlignment="Center" CornerRadius="99" Padding="8.5,2.5" Background="{DynamicResource PillBadgeBg}" BorderBrush="{DynamicResource PillBadgeBorder}" BorderThickness="0.8">
+                  <TextBlock x:Name="ExpStatusText" Text="代理" Foreground="#2563EB" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10.5" FontWeight="SemiBold"/>
+                </Border>
+              </StackPanel>
             </Grid>
 
             <Border CornerRadius="10" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0.8" Padding="11,8" Margin="0,0,0,10">
               <StackPanel>
-                <Grid>
+                <TextBlock x:Name="ExpIpText" Text="兜底 IP：等待检测" Foreground="{DynamicResource TextPrimary}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="ExpFixedIpText" Text="固定 IP：等待连接" Foreground="{DynamicResource TextPrimary}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="ExpActualText" Text="实际出口：等待连接" Foreground="{DynamicResource TextSecondary}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11.5" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                <Grid Margin="0,4,0,0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock x:Name="ExpIpText" Grid.Column="0" Text="检测出口 IP 中…" Foreground="{DynamicResource TextPrimary}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" Cursor="Hand" ToolTip="点击复制出口 IP"/>
-                  <Border Grid.Column="1" CornerRadius="99" Padding="8,2" Background="{DynamicResource EnvBadgeBg}" BorderBrush="{DynamicResource EnvBadgeBorder}" BorderThickness="0.8">
-                    <TextBlock x:Name="ExpEnvText" Text="IPPure" Foreground="#16A34A" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="ExpGeoText" Text="等待数据…" Foreground="{DynamicResource TextSecondary}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border x:Name="ExpEnvBadge" Grid.Column="1" CornerRadius="99" Padding="7,1" Background="{DynamicResource EnvBadgeBg}" BorderBrush="{DynamicResource EnvBadgeBorder}" BorderThickness="0.8">
+                    <TextBlock x:Name="ExpEnvText" Foreground="#16A34A" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="10" FontWeight="SemiBold"/>
                   </Border>
                 </Grid>
-                <TextBlock x:Name="ExpGeoText" Text="等待数据…" Foreground="{DynamicResource TextSecondary}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="11" Margin="0,3.5,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
             </Border>
 
@@ -543,6 +549,9 @@ $expAppName       = $win.FindName("ExpAppName")
 $expProcMeta      = $win.FindName("ExpProcMeta")
 $expStatusText    = $win.FindName("ExpStatusText")
 $expIpText        = $win.FindName("ExpIpText")
+$expFixedIpText   = $win.FindName("ExpFixedIpText")
+$expActualText    = $win.FindName("ExpActualText")
+$expEnvBadge      = $win.FindName("ExpEnvBadge")
 $expEnvText       = $win.FindName("ExpEnvText")
 $expGeoText       = $win.FindName("ExpGeoText")
 $btnDirect        = $win.FindName("BtnDirect")
@@ -553,6 +562,13 @@ $btnScopeToggle   = $win.FindName("BtnScopeToggle")
 $btnThemeToggle   = $win.FindName("BtnThemeToggle")
 $btnCenterPos     = $win.FindName("BtnCenterPos")
 $btnOpenPanel     = $win.FindName("BtnOpenPanel")
+$btnHideApp       = $win.FindName("BtnHideApp")
+$script:hiddenApps = @{}
+$script:hiddenTask = $null
+$script:hidePost = $null
+$script:hideContent = $null
+$script:windowProc = ""
+$script:visibilityLoaded = $false
 
 $apiBase = "http://127.0.0.1:17080"
 
@@ -560,9 +576,20 @@ $httpHandler = New-Object System.Net.Http.HttpClientHandler
 $httpHandler.UseProxy = $false
 $script:httpClient = New-Object System.Net.Http.HttpClient($httpHandler)
 $script:httpClient.Timeout = [TimeSpan]::FromSeconds(4)
+$script:routeClient = [System.Net.Http.HttpClient]::new($httpHandler, $false)
+$script:routeClient.Timeout = [TimeSpan]::FromSeconds(120)
+$script:routeContent = $null
+$script:clientIdentity = ""
 
+$script:controllerReady = $false
+$script:routingReady = $false
+$script:controllerLabel = "检测中"
+$script:controllerKey = ""
 $script:appsByProc = @{}
-$script:ipInfo = $null
+$script:exits = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+$script:fallbackNode = ""
+$script:receipt = $null
+$script:appsFailed = $false
 $script:nodesKey = ""
 $script:currentProc = ""
 $script:trackedHwnd = [IntPtr]::Zero
@@ -593,7 +620,6 @@ $script:dragStartCursorX = 0
 $script:dragStartWinLeftPx = 0
 
 $script:appsTask = $null
-$script:ipTask = $null
 $script:statusTask = $null
 $script:postTask = $null
 $script:postProc = ""
@@ -785,7 +811,7 @@ function Get-OrCreateMiniPill([IntPtr]$targetHwnd) {
     return $entry
 }
 
-function Get-RouteDisplayForHwnd([IntPtr]$hwnd) {
+function Get-WindowProcessName([IntPtr]$hwnd) {
     $pidOut = [uint32]0
     [void][RouteHudIslandWin32]::GetWindowThreadProcessId($hwnd, [ref]$pidOut)
     if ($pidOut -eq 0 -or $pidOut -eq $PID) { return $null }
@@ -797,23 +823,92 @@ function Get-RouteDisplayForHwnd([IntPtr]$hwnd) {
             $script:pidNameCache[$pidOut] = $procName
         } catch { return $null }
     }
-    $lookupKey = $procName.ToLower()
+    return $procName
+}
+
+function Set-ExitRow($field, [string]$title, [string]$node, [string]$placeholder) {
+    $field.Tag = $null
+    $field.Cursor = [Windows.Input.Cursors]::Arrow
+    $field.ToolTip = $null
+    $value = $placeholder
+    if ($node -eq "DIRECT") {
+        $value = "直连"
+    } elseif ($node) {
+        $probe = $script:exits[$node]
+        $field.ToolTip = $node
+        if ($probe.ip) {
+            $value = $probe.ip
+            $field.Tag = $probe.ip
+            $field.Cursor = [Windows.Input.Cursors]::Hand
+            $field.ToolTip = "$node · $value · 点击复制节点探测 IP"
+        } elseif ($probe.error) {
+            $value = "检测失败"
+        } elseif ($probe.pending -or $script:nodes.Contains($node)) {
+            $value = "检测中…"
+        } else {
+            $value = "节点不可用"
+        }
+    }
+    $field.Text = $title + "：" + $value
+}
+
+function Get-RouteBrushes([string]$color) {
+    switch ($color) {
+        "red"   { return @{ Dot = $bRed; Text = $script:tRed } }
+        "green" { return @{ Dot = $bGreen; Text = $script:tGreen } }
+        "amber" { return @{ Dot = $bAmber; Text = $script:tAmber } }
+        default { return @{ Dot = $bBlue; Text = $script:tBlue } }
+    }
+}
+
+function Get-RouteDisplayForHwnd([IntPtr]$hwnd) {
+    $procName = Get-WindowProcessName $hwnd
+    if (-not $procName) { return $null }
+    $lookupKey = $procName.ToLowerInvariant()
     $info = $script:appsByProc[$lookupKey]
     if (-not $info -and $lookupKey -eq "antigravity.exe") {
         $info = $script:appsByProc["language_server.exe"]
         if ($info) { $procName = "language_server.exe" }
     }
     $displayName = if ($info -and $info.display_name) { $info.display_name } else { $procName -replace '\.exe$','' }
-    $isDirect = $false
-    $boundNode = $null
-    if ($info -and $info.configured_route) {
-        if ($info.configured_route.kind -eq "direct") { $isDirect = $true }
-        elseif ($info.configured_route.kind -eq "node") { $boundNode = $info.configured_route.name }
+    $route = $info.configured_route
+    $boundNode = if ($route.kind -eq "node") { $route.name }
+    $expected = if ($route.kind -eq "direct") { "DIRECT" } elseif ($boundNode) { $boundNode } else { $script:fallbackNode }
+    $observed = @($info.observed_outbounds | Where-Object { $_ })
+    $actual = if ($observed.Count -eq 1) { $observed[0] }
+    $status = "跟随默认"
+    $color = "blue"
+    if (-not $script:controllerReady) {
+        $status = $script:controllerLabel; $color = "amber"
+    } elseif ($script:postTask -and $script:postProc -eq $procName -and $script:postClient -ceq $script:clientIdentity) {
+        $status = if ($script:routingReady) { "应用中…" } else { "保存中…" }
+        $color = "amber"
+    } elseif ($script:receipt -and $script:receipt.proc -eq $procName -and (Get-Date) -lt $script:receipt.until) {
+        $status = $script:receipt.status; $color = $script:receipt.color
+    } elseif ($script:appsFailed) {
+        $status = "读取失败"; $color = "amber"
+    } elseif ($info.draft_route -or $info.pending_apply) {
+        $status = if ($script:routingReady) { "待应用" } else { "待启用" }
+        $color = "amber"
+    } elseif (-not $script:routingReady) {
+        $status = if ($boundNode -or $route.kind -eq "direct") { "未启用" } else { "实时监控" }
+        $color = "amber"
+    } elseif ($observed.Count -gt 1) {
+        $status = "混合出口"; $color = "red"
+    } elseif ($actual -eq "UNKNOWN" -or (-not $actual -and ($boundNode -or $route.kind -eq "direct"))) {
+        $status = "待验证"; $color = "amber"
+    } elseif ($actual -and $expected -and $actual -cne $expected) {
+        $status = "未生效"; $color = "red"
+    } elseif ($actual -and ($boundNode -or $route.kind -eq "direct") -and -not $info.fixed_rule_matched) {
+        $status = "待验证"; $color = "amber"
+    } elseif ($actual -and $expected) {
+        if ($boundNode -or $route.kind -eq "direct") { $status = "已生效" }
+        $color = "green"
     }
-    if (-not $boundNode -and -not $isDirect -and $info -and $info.actual_outbounds -and $info.actual_outbounds.Count -eq 1 -and $info.actual_outbounds[0] -eq "DIRECT") {
-        $isDirect = $true
-    }
-    return @{ Proc = $procName; Display = $displayName; Info = $info; IsDirect = $isDirect; BoundNode = $boundNode }
+    $label = if ($color -in "red","amber" -and $status -ne "实时监控") { $status }
+             elseif ($actual) { $actual } else { $status }
+    return @{ Proc = $procName; WindowProc = $lookupKey; Display = $displayName; Info = $info; BoundNode = $boundNode
+              Observed = $observed; Actual = $actual; Status = $status; Color = $color; Label = $label }
 }
 
 function Sync-AllWindowMiniPills([IntPtr]$activeFg) {
@@ -825,6 +920,10 @@ function Sync-AllWindowMiniPills([IntPtr]$activeFg) {
     $keepKeys = @{}
     foreach ($h in $visible) {
         if ($h -eq $activeFg -or $h -eq $script:ownHwnd) { continue }
+        if ($script:hiddenApps.Count -gt 0) {
+            $name = Get-WindowProcessName $h
+            if (-not $name -or $script:hiddenApps.ContainsKey($name)) { continue }
+        }
         $k = $h.ToInt64()
         $keepKeys[$k] = $true
         $entry = Get-OrCreateMiniPill $h
@@ -834,14 +933,10 @@ function Sync-AllWindowMiniPills([IntPtr]$activeFg) {
             $d = Get-RouteDisplayForHwnd $h
             if ($d) {
                 $entry.App.Text = $d.Display
-                if ($d.Info -and $d.Info.leak_warning) {
-                    $entry.Dot.Fill = $bRed; $entry.Route.Text = "混合走向"; $entry.Route.Foreground = $script:tRed
-                } elseif ($d.IsDirect) {
-                    $entry.Dot.Fill = $bGreen; $entry.Route.Text = "DIRECT"; $entry.Route.Foreground = $script:tGreen
-                } else {
-                    $lbl = if ($d.BoundNode) { $d.BoundNode } elseif ($d.Info -and $d.Info.actual_outbounds -and $d.Info.actual_outbounds.Count -gt 0) { $d.Info.actual_outbounds[0] } elseif ($script:ipInfo -and $script:ipInfo.node) { $script:ipInfo.node } else { "默认代理" }
-                    $entry.Dot.Fill = $bBlue; $entry.Route.Text = $lbl; $entry.Route.Foreground = $script:tBlue
-                }
+                $entry.Route.Text = $d.Label
+                $style = Get-RouteBrushes $d.Color
+                $entry.Dot.Fill = $style.Dot
+                $entry.Route.Foreground = $style.Text
             }
         }
 
@@ -910,6 +1005,14 @@ function Update-OpacityAndModeText {
         $entry.Win.Opacity = if ($entry.Hovered) { 1.0 } elseif ($script:displayMode -eq "fade") { 0.42 } elseif ($script:displayMode -eq "peek") { 0.24 } else { 0.94 }
     }
 
+    $win.IsHitTestVisible = -not $script:isHiddenByWin
+    if ($script:ownHwnd -ne [IntPtr]::Zero -and $script:islandPassThrough -ne $script:isHiddenByWin) {
+        $script:islandPassThrough = $script:isHiddenByWin
+        $ex = [RouteHudIslandWin32]::GetWindowLong($script:ownHwnd, [RouteHudIslandWin32]::GWL_EXSTYLE)
+        $mask = [RouteHudIslandWin32]::WS_EX_TRANSPARENT
+        $nextStyle = if ($script:isHiddenByWin) { $ex -bor $mask } else { $ex -band (-bnot $mask) }
+        [void][RouteHudIslandWin32]::SetWindowLong($script:ownHwnd, [RouteHudIslandWin32]::GWL_EXSTYLE, $nextStyle)
+    }
     if ($script:isHiddenByWin) { $win.Opacity = 0.0; return }
     $activeHover = ($script:islandState -eq "expanded") -or ($script:islandState -eq "toast") -or $islandShell.IsMouseOver -or $script:isDragging
     if ($script:displayMode -eq "fade") {
@@ -922,12 +1025,13 @@ function Update-OpacityAndModeText {
 function Set-IslandState([string]$state) {
     if ($script:islandState -eq $state) { Update-OpacityAndModeText; return }
     $script:islandState = $state
+    [System.Windows.Controls.ToolTipService]::SetIsEnabled($islandShell, $state -ne "expanded")
 
     if ($state -eq "expanded") {
         $peekView.Visibility = [System.Windows.Visibility]::Collapsed
         $compactView.Visibility = [System.Windows.Visibility]::Collapsed
         $expandedView.Visibility = [System.Windows.Visibility]::Visible
-        Animate-Island 368 240 19 205
+        Animate-Island 372 278 19 205
         $fadeIn = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(150))))
         $expandedView.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
     } elseif ($state -eq "toast") {
@@ -955,101 +1059,229 @@ function Set-IslandState([string]$state) {
 function Show-LiveToast([string]$title, [string]$detail, $dotBrush, $textBrush, [int]$seconds = 3) {
     $compactDot.Fill = $dotBrush
     $compactAppText.Text = $title
+    $compactRightHint.Text = ""
     $compactRouteText.Text = $detail
     $compactRouteText.Foreground = $textBrush
     $script:toastUntil = (Get-Date).AddSeconds($seconds)
     if ($script:islandState -ne "expanded") { Set-IslandState "toast" }
 }
 
+function Set-HiddenApps($names) {
+    $next = @{}
+    foreach ($name in $names) { if ($name) { $next[$name] = $true } }
+    $script:hiddenApps = $next
+    $script:visibilityLoaded = $true
+    if ($script:windowProc -and $next.ContainsKey($script:windowProc)) {
+        Hide-TrackedIsland
+    }
+}
+
+function Hide-TrackedIsland {
+    if ($script:isHiddenByWin -and $script:islandState -ne "expanded") { return }
+    $script:isHiddenByWin = $true
+    $nodeCombo.IsDropDownOpen = $false
+    $script:toastUntil = [DateTime]::MinValue
+    if ($script:displayMode -eq "peek") { Set-IslandState "peek" }
+    else { Set-IslandState "compact" }
+}
+
 function Start-BackendPoll {
-    if ($null -eq $script:appsTask -or $script:appsTask.IsCompleted) { $script:appsTask = $script:httpClient.GetStringAsync("$apiBase/api/apps") }
-    if ($null -eq $script:ipTask -or $script:ipTask.IsCompleted) { $script:ipTask = $script:httpClient.GetStringAsync("$apiBase/api/ip-check") }
-    if ($null -eq $script:statusTask -or $script:statusTask.IsCompleted) { $script:statusTask = $script:httpClient.GetStringAsync("$apiBase/api/status") }
+    if (-not $script:hiddenTask -and -not $script:hidePost) {
+        $script:hiddenTask = $script:httpClient.GetStringAsync("$apiBase/api/hud/hidden")
+    }
+    if ($null -eq $script:statusTask) {
+        $proc = [Uri]::EscapeDataString([string]$script:currentProc)
+        $script:statusTask = $script:httpClient.GetStringAsync("$apiBase/api/status?hud=1&process=$proc")
+    }
+    if ($script:controllerReady -and $null -eq $script:appsTask) {
+        $script:appsTask = $script:httpClient.GetStringAsync("$apiBase/api/apps")
+    }
 }
 
 function Harvest-AsyncTasks {
     $changed = $false
-    if ($script:appsTask -and $script:appsTask.IsCompleted) {
-        if ($script:appsTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-            try {
-                $apps = $script:appsTask.Result | ConvertFrom-Json
-                $map = @{}
-                foreach ($a in $apps) { if ($a.process_name) { $map[$a.process_name.ToLower()] = $a } }
-                $script:appsByProc = $map
-                $changed = $true
-            } catch {}
+    if ($script:hiddenTask -and $script:hiddenTask.IsCompleted) {
+        try {
+            $settings = $script:hiddenTask.GetAwaiter().GetResult() | ConvertFrom-Json
+            Set-HiddenApps $settings.hidden_apps
+        } catch {
+            # Keep the last known exclusions while the backend restarts.
+            $script:visibilityLoaded = $true
         }
+        $script:hiddenTask = $null
+    }
+    if ($script:hidePost -and $script:hidePost.IsCompleted) {
+        $response = $null
+        try {
+            $response = $script:hidePost.GetAwaiter().GetResult()
+            [void]$response.EnsureSuccessStatusCode()
+            $settings = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+            Set-HiddenApps $settings.hidden_apps
+        } catch {
+            Show-LiveToast "RouteHUD" "隐藏失败，请重试" $bRed $script:tRed 3
+        } finally {
+            if ($response) { $response.Dispose() }
+            $script:hideContent.Dispose()
+            $script:hideContent = $null
+            $script:hidePost = $null
+            $btnHideApp.IsEnabled = $true
+        }
+    }
+    if ($script:appsTask -and $script:appsTask.IsCompleted) {
+        try {
+            $apps = $script:appsTask.GetAwaiter().GetResult() | ConvertFrom-Json
+            $map = @{}
+            foreach ($a in $apps) { if ($a.process_name) { $map[$a.process_name.ToLowerInvariant()] = $a } }
+            $script:appsByProc = $map
+            $script:appsFailed = $false
+            if ($script:receipt -and $script:receipt.refresh) { $script:receipt = $null }
+        } catch {
+            $script:appsByProc = @{}
+            $script:appsFailed = $true
+        }
+        $changed = $true
         $script:appsTask = $null
     }
-    if ($script:ipTask -and $script:ipTask.IsCompleted) {
-        if ($script:ipTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-            try {
-                $ip = $script:ipTask.Result | ConvertFrom-Json
-                if ($ip -and $ip.ip) { $script:ipInfo = $ip; $changed = $true }
-            } catch {}
-        }
-        $script:ipTask = $null
-    }
     if ($script:statusTask -and $script:statusTask.IsCompleted) {
+        $st = $null
         if ($script:statusTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-            try {
-                $st = $script:statusTask.Result | ConvertFrom-Json
-                if ($st -and $st.nodes -and -not $nodeCombo.IsDropDownOpen) {
-                    $newNodes = @($st.nodes)
-                    $newKey = $newNodes -join "`n"
-                    if ($newKey -ne $script:nodesKey) {
-                        $script:nodesKey = $newKey
-                        $script:suppressCombo = $true
-                        $nodeCombo.Items.Clear()
-                        [void]$nodeCombo.Items.Add("— 选择固定节点 —")
-                        foreach ($n in $newNodes) { [void]$nodeCombo.Items.Add($n) }
-                        $nodeCombo.SelectedIndex = 0
-                        $script:suppressCombo = $false
-                    }
-                }
-            } catch {}
+            try { $st = $script:statusTask.Result | ConvertFrom-Json } catch {}
         }
+        $script:controllerReady = [bool]$st.connected
+        $script:exits.Clear()
+        $script:nodes = @($st.nodes)
+        $script:fallbackNode = [string]$st.fallback.leaf
+        foreach ($row in $st.hud_exits) {
+            if ($row.node) { $script:exits[$row.node] = $row }
+        }
+        $changed = $true
+        $script:clientIdentity = $st.client_identity
+        $script:routingReady = $script:controllerReady -and $st.override_ready -and $st.mode -eq "rule"
+        $script:controllerLabel = switch ($st.detection_status) {
+            "auth" { "需要密钥" }
+            "ambiguous" { "选择客户端" }
+            "blocked" { "已排除" }
+            default { "未连接" }
+        }
+        $key = "$($st.client_name)|$($st.controller_url)|$($st.connected)|$($st.detection_status)|$($script:routingReady)|$($script:clientIdentity)"
+        if ($script:controllerKey -ne $key) {
+            $script:controllerKey = $key
+            $script:appsByProc = @{}
+            $script:receipt = $null
+            $script:appsFailed = $false
+            $script:appsTask = $null
+            $btnOpenPanel.Content = if ($script:controllerReady -and -not $script:routingReady) { "启用分流 ↗" } else { "面板 ↗" }
+            $nodeCombo.ToolTip = if ($script:routingReady) { "选择本应用的固定出口" } else { "先保存选择，启用分流后在面板应用" }
+            $nodeCombo.IsDropDownOpen = $false
+        }
+        if (-not $nodeCombo.IsDropDownOpen) {
+            $available = if ($st.override_ready -and $null -ne $st.app_nodes) { $st.app_nodes } else { $st.nodes }
+            $newNodes = @($available | Where-Object { $_ })
+            $newKey = "$($script:controllerReady)|$($script:routingReady)|" + ($newNodes -join "`n")
+            if ($newKey -cne $script:nodesKey) {
+                $script:nodesKey = $newKey
+                $script:suppressCombo = $true
+                $nodeCombo.Items.Clear()
+                $prompt = if (-not $script:controllerReady) { "等待客户端连接" }
+                          elseif (-not $newNodes.Count) { "无可用节点，请更新覆写" }
+                          elseif ($script:routingReady) { "— 选择固定节点 —" }
+                          else { "选择节点 · 待启用分流" }
+                [void]$nodeCombo.Items.Add($prompt)
+                foreach ($n in $newNodes) { [void]$nodeCombo.Items.Add($n) }
+                $nodeCombo.SelectedIndex = 0
+                $script:suppressCombo = $false
+                $changed = $true
+            }
+        }
+        Update-RouteControls
         $script:statusTask = $null
     }
     if ($script:postTask -and $script:postTask.IsCompleted) {
-        if ($script:postTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
-            try {
-                $respMsg = $script:postTask.Result
-                $bodyStr = $respMsg.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                $j = $bodyStr | ConvertFrom-Json
-                if ($respMsg.IsSuccessStatusCode -and $j.applied -ne $false) {
-                    Show-LiveToast $script:postProc "已生效" $bGreen $script:tGreen 2
+        $respMsg = $null
+        $status = "设置失败"
+        $color = "red"
+        $reason = "请求失败，请检查 RouteHUD 后台连接"
+        try {
+            $respMsg = $script:postTask.GetAwaiter().GetResult()
+            $j = $respMsg.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+            $reason = if ($j.error) { $j.error } else { $j.message }
+            if ($respMsg.IsSuccessStatusCode) {
+                if ($j.applied -eq $true) {
+                    $status = "已下发"; $color = "blue"
+                } elseif ($j.draft) {
+                    $status = if ($j.cleared) { "已取消预选" } else { "待启用" }
+                    $color = "amber"
                 } elseif ($j.applied -eq $false) {
-                    Show-LiveToast $script:postProc "已保存待应用" $bAmber $script:tAmber 3
-                } else {
-                    Show-LiveToast $script:postProc "提交失败" $bRed $script:tRed 3
+                    $status = "待应用"; $color = "amber"
                 }
-            } catch { Show-LiveToast $script:postProc "响应解析失败" $bRed $script:tRed 3 }
-        } else { Show-LiveToast $script:postProc "请求失败" $bRed $script:tRed 3 }
+            }
+        } catch {
+            $reason = "请求失败，请检查 RouteHUD 后台连接"
+        } finally {
+            if ($respMsg) { $respMsg.Dispose() }
+        }
+        if ($script:postClient -ceq $script:clientIdentity) {
+            $script:receipt = @{ proc = $script:postProc; status = $status; color = $color; reason = $reason
+                refresh = $color -ne "red"; until = (Get-Date).AddSeconds(8) }
+            if ($script:postProc -eq $script:currentProc) {
+                $expStatusText.Text = $status
+                $style = Get-RouteBrushes $color
+                Show-LiveToast ($script:postProc -replace '\.exe$','') $status $style.Dot $style.Text 2
+            }
+        }
+        $changed = $true
+        if ($script:routeContent) { $script:routeContent.Dispose(); $script:routeContent = $null }
         $script:postTask = $null
+        Update-RouteControls
+        $script:appsTask = $null
+        $script:statusTask = $null
         Start-BackendPoll
     }
     if ($changed) {
         $script:appsVersion++
-        if ($script:trackedHwnd -ne [IntPtr]::Zero -and (Get-Date) -gt $script:toastUntil) {
+        if ($script:trackedHwnd -ne [IntPtr]::Zero) {
             Update-ContentForHwnd $script:trackedHwnd
         }
     }
 }
 
+function Update-RouteControls {
+    $enabled = $script:controllerReady -and -not $script:postTask
+    $btnDirect.IsEnabled = $enabled
+    $btnDefault.IsEnabled = $enabled
+    $nodeCombo.IsEnabled = $enabled -and $nodeCombo.Items.Count -gt 1
+}
+
 function Apply-Route([string]$kind, [string]$nodeName = $null) {
+    if (-not $script:controllerReady -or $script:postTask) { return }
     if (-not $script:currentProc -or $script:currentProc -eq "未知进程") {
         Show-LiveToast "RouteHUD" "无法识别目标进程" $bAmber $script:tAmber 2
         return
     }
     $targetObj = if ($kind -eq "node") { @{ kind = "node"; name = $nodeName } } else { @{ kind = $kind } }
-    $payload = (@{ processName = $script:currentProc; target = $targetObj; closeExisting = $true } | ConvertTo-Json -Compress)
+    $payload = (@{
+        processName = $script:currentProc
+        target = $targetObj
+        closeExisting = $script:routingReady
+        draft = -not $script:routingReady
+        client = $script:clientIdentity
+    } | ConvertTo-Json -Compress)
     try {
-        $content = New-Object System.Net.Http.StringContent($payload, [System.Text.Encoding]::UTF8, "application/json")
-        $script:postProc = $script:currentProc -replace '\.exe$',''
-        $script:postTask = $script:httpClient.PostAsync("$apiBase/api/app-route", $content)
-        $expStatusText.Text = "应用中…"
-    } catch { Show-LiveToast $script:currentProc "发送失败" $bRed $script:tRed 2 }
+        $script:routeContent = New-Object System.Net.Http.StringContent($payload, [System.Text.Encoding]::UTF8, "application/json")
+        $script:postProc = $script:currentProc
+        $script:postClient = $script:clientIdentity
+        $script:receipt = $null
+        $script:postTask = $script:routeClient.PostAsync("$apiBase/api/app-route", $script:routeContent)
+        Update-RouteControls
+        $expStatusText.Text = if ($script:routingReady) { "应用中…" } else { "保存中…" }
+        if ($script:trackedHwnd -ne [IntPtr]::Zero) { Update-ContentForHwnd $script:trackedHwnd }
+    } catch {
+        if ($script:routeContent) { $script:routeContent.Dispose(); $script:routeContent = $null }
+        Update-RouteControls
+        $script:receipt = @{ proc = $script:currentProc; status = "设置失败"; color = "red"; until = (Get-Date).AddSeconds(8); reason = "发送失败" }
+        $expStatusText.Text = "设置失败"
+        Show-LiveToast $script:currentProc "设置失败" $bRed $script:tRed 2
+    }
 }
 
 function Cycle-DisplayMode {
@@ -1107,9 +1339,10 @@ $win.Add_SourceInitialized({
     [void][RouteHudIslandWin32]::SetWindowLong($script:ownHwnd, [RouteHudIslandWin32]::GWL_EXSTYLE, $ex -bor [RouteHudIslandWin32]::WS_EX_TOOLWINDOW -bor [RouteHudIslandWin32]::WS_EX_NOACTIVATE)
     [void][RouteHudIslandWin32]::ShowWindow($script:ownHwnd, [RouteHudIslandWin32]::SW_SHOWNA)
     [void][RouteHudIslandWin32]::SetWindowPos($script:ownHwnd, [IntPtr](-1), 0, 0, 0, 0, [RouteHudIslandWin32]::SWP_NOMOVE -bor [RouteHudIslandWin32]::SWP_NOSIZE -bor [RouteHudIslandWin32]::SWP_NOACTIVATE -bor [RouteHudIslandWin32]::SWP_SHOWWINDOW)
+    $script:isHiddenByWin = $true
     Apply-Theme "light"
     Update-OpacityAndModeText
-    Write-Log ("Island v5.4 Init OK HWND={0} Visible={1} AllWindows={2}" -f $script:ownHwnd, [RouteHudIslandWin32]::IsWindowVisible($script:ownHwnd), $script:allWindowsMode)
+    Write-Log ("Island v0.5-preview Init OK HWND={0} Visible={1} AllWindows={2}" -f $script:ownHwnd, [RouteHudIslandWin32]::IsWindowVisible($script:ownHwnd), $script:allWindowsMode)
 })
 
 $win.Add_Closed({
@@ -1117,6 +1350,9 @@ $win.Add_Closed({
     try { if ($dataTimer) { $dataTimer.Stop() } } catch {}
     try { if ($posTimer) { $posTimer.Stop() } } catch {}
     try { Clear-AllMiniPills } catch {}
+    try { if ($script:hideContent) { $script:hideContent.Dispose() } } catch {}
+    try { if ($script:routeClient) { $script:routeClient.Dispose() } } catch {}
+    try { if ($script:routeContent) { $script:routeContent.Dispose() } } catch {}
     try { if ($script:httpClient) { $script:httpClient.Dispose() } } catch {}
     try { $trayIcon.Visible = $false; $trayIcon.Dispose() } catch {}
     try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch {}
@@ -1126,6 +1362,7 @@ $islandShell.Add_MouseLeftButtonDown({
     param($s, $e)
     $src = $e.OriginalSource
     while ($src -and $src -ne $islandShell) {
+        if ($src -eq $expIpText -or $src -eq $expFixedIpText) { return }
         if ($src -is [System.Windows.Controls.Primitives.ButtonBase] -or $src -is [System.Windows.Controls.ComboBox] -or $src -is [System.Windows.Controls.ComboBoxItem]) { return }
         if ($src -is [System.Windows.Media.Visual]) { $src = [System.Windows.Media.VisualTreeHelper]::GetParent($src) }
         else { break }
@@ -1178,17 +1415,21 @@ $islandShell.Add_MouseLeftButtonUp({
 })
 
 $islandShell.Add_MouseEnter({
-    if ($script:isDragging) { return }
+    if ($script:isHiddenByWin -or $script:isDragging) { return }
     $script:leaveTicks = 0
     Set-IslandState "expanded"
 })
 
-$expIpText.Add_MouseLeftButtonUp({
-    if ($script:ipInfo -and $script:ipInfo.ip) {
-        [System.Windows.Clipboard]::SetText($script:ipInfo.ip)
-        $expIpText.Text = "已复制: $($script:ipInfo.ip)"
-    }
-})
+foreach ($field in @($expIpText, $expFixedIpText)) {
+    $field.Add_MouseLeftButtonUp({
+        param($sender, $eventArgs)
+        if ($sender.Tag) {
+            [System.Windows.Clipboard]::SetText([string]$sender.Tag)
+            $sender.Text = $sender.Text + "  已复制"
+            $eventArgs.Handled = $true
+        }
+    })
+}
 
 $btnDirect.Add_Click({ Apply-Route "direct" })
 $btnDefault.Add_Click({ Apply-Route "default" })
@@ -1196,7 +1437,19 @@ $btnModeToggle.Add_Click({ Cycle-DisplayMode })
 $btnScopeToggle.Add_Click({ Toggle-ScopeMode })
 $btnThemeToggle.Add_Click({ Toggle-Theme })
 $btnCenterPos.Add_Click({ $script:horizontalRatio = 0.50; $script:lastPosX = -99999 })
-$btnOpenPanel.Add_Click({ Start-Process "$apiBase/" })
+$btnOpenPanel.Add_Click({
+    if ($script:controllerReady -and -not $script:routingReady) { Start-Process "$apiBase/#setup" }
+    else { Start-Process "$apiBase/" }
+})
+$btnHideApp.Add_Click({
+    $name = Get-WindowProcessName $script:trackedHwnd
+    if (-not $name -or $script:hidePost -or $name -ne $script:windowProc) { return }
+    $payload = @{ processName = $name; hidden = $true } | ConvertTo-Json -Compress
+    $script:hideContent = [System.Net.Http.StringContent]::new($payload, [Text.Encoding]::UTF8, "application/json")
+    $script:hiddenTask = $null
+    $btnHideApp.IsEnabled = $false
+    $script:hidePost = $script:httpClient.PostAsync("$apiBase/api/hud/hidden", $script:hideContent)
+})
 $nodeCombo.Add_SelectionChanged({
     if ($script:suppressCombo) { return }
     if ($nodeCombo.SelectedIndex -gt 0 -and $nodeCombo.SelectedItem) {
@@ -1208,61 +1461,106 @@ $ignoreClasses = @("Shell_TrayWnd", "Progman", "WorkerW", "NotifyIconOverflowWin
 
 function Update-ContentForHwnd([IntPtr]$hwnd) {
     $d = Get-RouteDisplayForHwnd $hwnd
-    if (-not $d) { return }
+    if (-not $d) {
+        $script:currentProc = ""
+        $script:windowProc = ""
+        Hide-TrackedIsland
+        return
+    }
 
     $script:currentProc = $d.Proc
+    $script:windowProc = $d.WindowProc
+    $btnHideApp.ToolTip = "隐藏 $($script:windowProc) 的所有窗口，在面板「灵动岛设置」中恢复"
     $info = $d.Info
     $conns = if ($info) { $info.active_connections } else { 0 }
 
     $expAppName.Text = $d.Display
     $expProcMeta.Text = "$($d.Proc) · $conns 条活跃连接"
-
-    $inToast = (Get-Date) -lt $script:toastUntil
-    if (-not $inToast) { $compactAppText.Text = $d.Display }
-
-    if ($info -and $info.leak_warning) {
-        $expDot.Fill = $bRed; $peekAccentBar.Background = $bRed
-        $expStatusText.Text = "混合异常"; $expStatusText.Foreground = $script:tRed
-        if (-not $inToast) {
-            $compactDot.Fill = $bRed
-            $compactRouteText.Text = "混合走向"; $compactRouteText.Foreground = $script:tRed
-            $compactRightHint.Text = "!"
-        }
-    } elseif ($d.IsDirect) {
-        $expDot.Fill = $bGreen; $peekAccentBar.Background = $bGreen
-        $expStatusText.Text = "固定直连"; $expStatusText.Foreground = $script:tGreen
-        $expIpText.Text = "本地网络（直连）"
-        $expEnvText.Text = "DIRECT"; $expEnvText.Foreground = $script:tGreen
-        $expGeoText.Text = "不经过代理，直接连接目标服务"
-        if (-not $inToast) {
-            $compactDot.Fill = $bGreen
-            $compactRouteText.Text = "DIRECT"; $compactRouteText.Foreground = $script:tGreen
-            $compactRightHint.Text = ""
-        }
-    } else {
-        $nodeLabel = if ($d.BoundNode) { $d.BoundNode } elseif ($info -and $info.actual_outbounds -and $info.actual_outbounds.Count -gt 0) { $info.actual_outbounds[0] } elseif ($script:ipInfo -and $script:ipInfo.node) { $script:ipInfo.node } else { "默认代理" }
-        $expDot.Fill = $bBlue; $peekAccentBar.Background = $bBlue
-        $expStatusText.Text = if ($d.BoundNode) { "固定节点" } else { "代理出口" }
-        $expStatusText.Foreground = $script:tBlue
-        if (-not $inToast) {
-            $compactDot.Fill = $bBlue
-            $compactRouteText.Text = $nodeLabel; $compactRouteText.Foreground = $script:tBlue
-            $compactRightHint.Text = if ($script:ipInfo -and $script:ipInfo.countryCode) { $script:ipInfo.countryCode } else { "" }
-        }
-        if ($script:ipInfo -and $script:ipInfo.ip) {
-            $expIpText.Text = if ($d.BoundNode) { "兜底 IP: $($script:ipInfo.ip)" } else { $script:ipInfo.ip }
-            $scoreTxt = if ($null -ne $script:ipInfo.fraudScore) { "风险 $($script:ipInfo.fraudScore) · $($script:ipInfo.envLabel)" } else { $script:ipInfo.envLabel }
-            $expEnvText.Text = $scoreTxt
-            $expEnvText.Foreground = if ($script:ipInfo.envLevel -eq "clean") { $script:tGreen } elseif ($script:ipInfo.envLevel -eq "datacenter") { $script:tAmber } else { $script:tRed }
-            $loc = @($script:ipInfo.country, $script:ipInfo.region, $script:ipInfo.city) | Where-Object { $_ }
-            $expGeoText.Text = ($loc -join " · ") + " · " + $script:ipInfo.isp
-        }
+    if ($script:controllerReady -and -not $script:routingReady) {
+        $expProcMeta.Text = "$conns 条连接 · 可预选，启用后应用"
     }
 
-    if (-not $nodeCombo.IsDropDownOpen) {
+    $style = Get-RouteBrushes $d.Color
+    $expDot.Fill = $style.Dot
+    $peekAccentBar.Background = $style.Dot
+    $expStatusText.Text = $d.Status
+    $expStatusText.Foreground = $style.Text
+    $expStatusText.ToolTip = $null
+    $expGeoText.Text = ""
+    $expEnvText.Text = ""
+    $expEnvBadge.Visibility = "Collapsed"
+
+    $fallback = $script:fallbackNode
+    $fixed = $d.BoundNode
+    $placeholder = "未设置"
+    if (-not $script:controllerReady) {
+        $fallback = $fixed = $null
+        $placeholder = "未连接"
+    } elseif ($script:appsFailed -or $d.Status -in "应用中…","保存中…","已下发","待应用","待启用","已取消预选") {
+        $fixed = $null
+        $placeholder = $d.Status
+    } elseif (-not $script:routingReady -and ($fixed -or $info.configured_route.kind -eq "direct")) {
+        $fixed = $null
+        $placeholder = "未启用"
+    } elseif ($info.configured_route.kind -eq "direct") {
+        $fixed = "DIRECT"
+    }
+    $noFallback = if ($script:controllerReady) { "无法确认" } else { "未连接" }
+    Set-ExitRow $expIpText "兜底 IP" $fallback $noFallback
+    Set-ExitRow $expFixedIpText "固定 IP" $fixed $placeholder
+
+    $outbound = if (-not $script:controllerReady) { "未连接" }
+                elseif ($script:appsFailed) { "读取失败" }
+                elseif (-not $d.Observed.Count) { "暂无外网连接" }
+                else {
+                    ($d.Observed | ForEach-Object {
+                        if ($_ -eq "DIRECT") { "直连" } elseif ($_ -eq "UNKNOWN") { "未知" } else { $_ }
+                    }) -join " / "
+                }
+    $expActualText.Text = "实际出口：" + $outbound
+    $expActualText.ToolTip = $expActualText.Text
+    $expActualText.Foreground = $style.Text
+
+    # Location and risk always belong to the single observed outbound.
+    $active = if ($d.Actual -and $script:controllerReady) { $script:exits[$d.Actual] }
+    if ($script:receipt -and $script:receipt.proc -eq $d.Proc -and $d.Status -eq $script:receipt.status) {
+        $expGeoText.Text = $script:receipt.reason
+        $expStatusText.ToolTip = $script:receipt.reason
+    } elseif (-not $script:controllerReady) {
+        $expGeoText.Text = "请在面板检查客户端连接"
+    } elseif ($info.draft_route -or $info.pending_apply) {
+        $expGeoText.Text = "已保存，待面板应用后验证"
+    } elseif ($d.Color -eq "red") {
+        $expected = if ($fixed) { $fixed } else { $fallback }
+        $expGeoText.Text = "预期出口：" + $(if ($expected -eq "DIRECT") { "直连" } elseif ($expected) { $expected } else { "跟随默认" })
+    } elseif ($d.Status -eq "待验证") {
+        $expGeoText.Text = if ($d.Actual -and $d.Actual -ne "UNKNOWN") { "出口相同，尚未确认命中固定规则" } else { "等待外网连接验证分流" }
+    } elseif ($active.ip) {
+        $expGeoText.Text = (@($active.country, $active.region, $active.city, $active.isp) | Where-Object { $_ }) -join " · "
+        $expEnvText.Text = "风险 $($active.fraudScore) · $($active.envLabel)"
+        $expEnvText.Foreground = if ($active.envLevel -eq "clean") { $script:tGreen } elseif ($active.envLevel -eq "datacenter") { $script:tAmber } else { $script:tRed }
+        $expEnvBadge.Visibility = "Visible"
+    } elseif ($d.Actual -eq "DIRECT") {
+        $expGeoText.Text = "当前外网连接走直连"
+    } elseif ($active.error) {
+        $expGeoText.Text = "IP 探测失败，稍后自动重试"
+    } elseif ($fallback) {
+        $expGeoText.Text = "兜底节点：" + $fallback
+    }
+    $expGeoText.ToolTip = $expGeoText.Text
+    if ((Get-Date) -ge $script:toastUntil) {
+        $compactAppText.Text = $d.Display
+        $compactDot.Fill = $style.Dot
+        $compactRouteText.Text = $d.Label
+        $compactRouteText.Foreground = $style.Text
+        $compactRightHint.Text = if ($d.Color -eq "red") { "!" } elseif ($active.countryCode) { $active.countryCode } else { "" }
+    }
+
+    if (-not $nodeCombo.IsDropDownOpen -and -not $script:postTask -and $d.Status -ne "已下发") {
         $script:suppressCombo = $true
-        if ($d.BoundNode) {
-            $idx = $nodeCombo.Items.IndexOf($d.BoundNode)
+        $selection = if ($info.draft_route) { $info.draft_route.name } else { $d.BoundNode }
+        if ($selection) {
+            $idx = $nodeCombo.Items.IndexOf($selection)
             $nodeCombo.SelectedIndex = if ($idx -gt 0) { $idx } else { 0 }
         } else { $nodeCombo.SelectedIndex = 0 }
         $script:suppressCombo = $false
@@ -1271,7 +1569,10 @@ function Update-ContentForHwnd([IntPtr]$hwnd) {
 
 $dataTimer = New-Object System.Windows.Threading.DispatcherTimer
 $dataTimer.Interval = [TimeSpan]::FromSeconds(2)
-$dataTimer.Add_Tick({ Start-BackendPoll })
+$dataTimer.Add_Tick({
+    $script:pidNameCache.Clear()
+    Start-BackendPoll
+})
 $dataTimer.Start()
 
 $posTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -1279,7 +1580,7 @@ $posTimer.Interval = [TimeSpan]::FromMilliseconds(16)
 $posTimer.Add_Tick({
     try {
         Harvest-AsyncTasks
-        if ($script:isDragging -or $script:ownHwnd -eq [IntPtr]::Zero) { return }
+        if (-not $script:visibilityLoaded -or $script:isDragging -or $script:ownHwnd -eq [IntPtr]::Zero) { return }
 
         $over = $islandShell.IsMouseOver -or $nodeCombo.IsDropDownOpen
         if ($script:islandState -eq "expanded" -and -not $over) {
@@ -1306,12 +1607,18 @@ $posTimer.Add_Tick({
         }
 
         if ($fg -ne [IntPtr]::Zero -and $fg -ne $script:ownHwnd) {
+            if ($nodeCombo.IsDropDownOpen) {
+                $fgPid = [uint32]0
+                [void][RouteHudIslandWin32]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+                if ($fgPid -eq $PID) { return }
+            }
             if ([RouteHudIslandWin32]::IsIconic($fg)) {
                 if (-not $script:isHiddenByWin) { $script:isHiddenByWin = $true; Update-OpacityAndModeText }
                 return
             }
 
             if ($fg -ne $script:trackedHwnd) {
+                if ($nodeCombo.IsDropDownOpen) { $nodeCombo.IsDropDownOpen = $false }
                 $sb = New-Object System.Text.StringBuilder 128
                 [void][RouteHudIslandWin32]::GetClassName($fg, $sb, 128)
                 if ($ignoreClasses -contains $sb.ToString()) {
@@ -1319,9 +1626,16 @@ $posTimer.Add_Tick({
                     return
                 }
                 $script:trackedHwnd = $fg
+                $script:toastUntil = [DateTime]::MinValue
+                $script:windowProc = ""
+                $script:currentProc = ""
                 Update-ContentForHwnd $fg
             }
 
+            if (-not $script:windowProc -or $script:hiddenApps.ContainsKey($script:windowProc)) {
+                Hide-TrackedIsland
+                return
+            }
             if ($script:islandState -eq "expanded" -or $over) { return }
 
             $rect = New-Object RouteHudIslandWin32+RECT

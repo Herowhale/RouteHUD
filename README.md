@@ -2,209 +2,91 @@
 
 # RouteHUD
 
-**Visual Per-App Routing & Dynamic Island HUD for Windows mihomo / Clash Meta Clients**
+**See which route a Windows app is using and pin it to a mihomo node from its title bar.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-2563EB.svg)](./LICENSE)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0EA5E9.svg)](#requirements)
-[![Runtime: Node.js 22+](https://img.shields.io/badge/Node.js-22%2B%20%28Zero%20Deps%29-16A34A.svg)](#quick-start)
-[![Release: v0.4-preview](https://img.shields.io/badge/Release-v0.4--preview-F59E0B.svg)](./CHANGELOG.md)
+**English** · [简体中文](./README_ZH.md) · [Changelog](./CHANGELOG.md) · [MIT](./LICENSE)
 
-**English** | [简体中文](./README_ZH.md)
+**[Download for Windows x64](https://github.com/Herowhale/RouteHUD/releases/download/v0.5-preview/RouteHUD-windows-x64-portable.zip)**　·　[First-run guide](./docs/GETTING_STARTED.md#english)　·　[Agent deployment prompt](./docs/AGENT_DEPLOY.md#english)
 
-*See which IP every window is using at a glance. Pin Chrome to Japan, Edge to Canada, Bilibili to Direct — with zero subscription rule conflicts.*
-
-<br/>
-
-<img src="./docs/assets/dual-window-comparison.png" alt="RouteHUD Dual-Window Side-by-Side Comparison: Chrome on Japan ISP vs Edge on Canada ISP" width="100%"/>
-
-*Live side-by-side verification: Chrome pinned to a Japan residential node while Edge is pinned to a Canada residential node — both windows display their own Dynamic Island HUD simultaneously.*
+Windows 10 / 11 x64　·　[v0.5-preview](https://github.com/Herowhale/RouteHUD/releases/tag/v0.5-preview)　·　Node.js included
 
 </div>
 
----
+Pin Chrome to Sydney and Edge to Toronto, send Steam directly, and let other apps follow Tokyo. Hover over Chrome’s title bar to check whether its connections actually hit the pinned rule. The preview UI is in Chinese. The guide includes the exact button labels.
 
-## Why RouteHUD?
-
-When running a TUN-mode proxy client (such as **FlClash** or other **mihomo** clients) on Windows, standard rule lists often create two headaches:
-
-1. **Unpredictable split routing**: A single app sends half its traffic through the proxy and half through Direct (e.g., domestic video apps lag on proxy, or work tools leak traffic to local ISP in rule mode).
-2. **Invisible routing state**: You never really know which node or IP the active window is using without alt-tabbing into your proxy client and digging through connection logs.
-
-**RouteHUD** solves both with a **strict 3-tier per-app routing model** on mihomo and a lightweight native **Windows Dynamic Island HUD** attached directly to your application windows.
-
----
-
-## Visual Showcase — Light & Dark Themes
-
-RouteHUD ships with **Apple Frosted White** and **Obsidian Dark** themes, rendered with ClearType crisp typography and 0.8px hairline borders.
-
-### Expanded Dynamic Island (Hover or Click)
-
-| Apple Frosted White (`磨砂白`) | Obsidian Dark (`暗夜黑`) |
+| Confirmed pin | Multiple routes observed |
 | :---: | :---: |
-| <img src="./docs/assets/island-expanded-light.png" alt="RouteHUD Expanded Light Theme" width="380"/> | <img src="./docs/assets/island-expanded-dark.png" alt="RouteHUD Expanded Dark Theme" width="380"/> |
+| <img src="./docs/assets/island-expanded-light.png" width="400" alt="Light HUD showing a confirmed Sydney pin and two independent IP probes"/> | <img src="./docs/assets/island-expanded-dark.png" width="400" alt="Dark HUD showing both Sydney and direct traffic for Chrome"/> |
 
-### Compact Display Modes (Side-by-Side Comparison)
+These screenshots use the actual UI with sample nodes, documentation IPs and simulated traffic. **兜底 IP** (fallback) and **固定 IP** (pinned) are independent node probes. Click either IP to copy it. **实际出口** lists the routes mihomo observed for the app’s non-LAN connections. A node with rotating egress can return different IPs across requests.
 
-| Display Mode | Apple Frosted White (`磨砂白`) | Obsidian Dark (`暗夜黑`) | Behavior |
-| :--- | :---: | :---: | :--- |
-| **Always Visible** (`常驻显示`) | <img src="./docs/assets/capsule-always-light.png" alt="Always Visible Light" height="34"/> | <img src="./docs/assets/capsule-always-dark.png" alt="Always Visible Dark" height="34"/> | Full contrast pill pinned to the window's top bar |
-| **Hover Fade** (`悬停淡入`, Default) | <img src="./docs/assets/capsule-fade-light.png" alt="Hover Fade Light" height="34"/> | <img src="./docs/assets/capsule-fade-dark.png" alt="Hover Fade Dark" height="34"/> | Translucent at rest, brightens & expands on hover |
-| **Edge Peek** (`顶边半隐藏`) | <img src="./docs/assets/capsule-peek-light.png" alt="Edge Peek Light" height="24"/> | <img src="./docs/assets/capsule-peek-dark.png" alt="Edge Peek Dark" height="24"/> | Ultra-thin top indicator bar; stays clear of browser tab bars |
+## First run
 
----
+1. Open your existing mihomo / Clash Meta client and check that it works. RouteHUD uses the nodes supplied by your client.
+2. [Download the portable ZIP and checksum](https://github.com/Herowhale/RouteHUD/releases/tag/v0.5-preview). Extract the whole archive and double-click `Start-RouteHUD.bat`. The [local dashboard](http://127.0.0.1:17080/) opens automatically.
+3. Look for your app under **实时分流**. If several controllers are running, select one under **多客户端接入**. Enter any required controller secret locally.
+4. **For monitoring, you’re ready.** To pin an app, review the routing change below. Select **启用应用分流 → 一键添加并绑定**. If prompted, exit the proxy client normally from its tray and keep RouteHUD running. Reopen the client once **已绑定，等待验证** appears, then use Rule mode.
+5. Hover over Chrome’s HUD, pick a fixed node and open a new page. **已生效** confirms that both the observed exit and the rule match. Select **跟随默认** to remove the pin.
 
-## Core Features
+> [!IMPORTANT]
+> The strict override replaces the active profile’s domain and IP rules. It evaluates LAN direct, pinned nodes, direct apps and `RL-Default` in that order. Applying a route may disconnect the app’s old connections. Check the binding after changing profiles. Exit the previous tray HUD before an upgrade. [Upgrade and rollback](./docs/GETTING_STARTED.md#upgrade-en)
 
-- **Strict 3-Tier Per-App Routing (mihomo Rule Providers)**
-  1. **Fixed Node (`RL-Slot-1..8`)**: Pin specific apps to dedicated proxy nodes (e.g. Chrome → Japan, Edge → Canada) with 3-phase safe slot updates so a failed controller refresh never silently misroutes or kills connections.
-  2. **Fixed Direct (`rl-direct`)**: Force specific apps (e.g. Douyin, Bilibili, Steam downloads, WeChat) straight to local ISP.
-  3. **Configurable Fallback (`RL-Default`)**: One-click switch between **Default Proxy** (with selectable fallback node + latency test) and **Default Direct**, while preserving IPv4/IPv6 LAN direct access.
-- **Native Windows Dynamic Island HUD (`WPF + Win32`)**
-  - **All Windows / Active Window Toggle**: Show capsules across every visible side-by-side window simultaneously (with true Win32 Z-Order layering so occluded windows never bleed over the foreground) or restrict to the focused window only.
-  - **Horizontal Dragging**: Drag the island left/right along a window's title bar to avoid overlapping browser tabs or custom menus; one-click `居中` (Center) resets position.
-  - **Low Footprint**: Zero Electron overhead — uses a pure Node.js 22 backend + lightweight WPF overlay with PID caching and dirty-checked positioning.
-- **Visual Web Dashboard (`http://127.0.0.1:17080/`)**
-  - Live per-app connection aggregation with friendly Windows app names & observed route-deviation alerts.
-  - **IPPure.com Purity Check**: Inspect exit IP, ASN, geolocation, residential vs. datacenter classification, and risk score directly in the dashboard and HUD.
-  - **Fallback Node Latency Testing**: Batch-test node delays via mihomo and switch your default exit node with one click.
-  - **Multi-Client Detection & Ruleset Export**: Auto-detects local controller endpoints and exports standalone YAML rulesets.
+![Live routing dashboard with two pinned apps, a direct app and two apps following the default](./docs/assets/dashboard-routes.png)
 
----
+## What changed in v0.5-preview
 
-## How It Works
+- **Client discovery** checks local controller ownership, including Sparkle named pipes and CokeCloud dynamic ports. It filters out Cockpit Tools and its child processes.
+- **Profile setup** backs up supported configurations and can wait for a normal client exit. You can cancel while waiting. Custom scripts may require a manual merge.
+- **Route feedback** distinguishes submission, pending verification, confirmed pins, failed requests and unexpected routes. In monitoring mode, save a draft and apply it from the dashboard after enabling routing.
+- **Fallback and node checks** use the active `MATCH` policy. Select a node or policy and click **应用兜底**. Other rules that share a native policy group will follow its selection. Test latency and IPPure scores for one node or a batch.
+- **Per-app visibility** hides all HUDs for a process with **隐藏此应用**. Restore them under **灵动岛设置**, which also offers Paint and Word shortcuts. Routing continues while hidden.
 
-```mermaid
-flowchart LR
-    A["Application Windows<br/>(Chrome / Edge / Bilibili / IDE)"] -->|Per-app traffic via TUN| B["mihomo Core<br/>(FlClash / Clash Meta)"]
-    B -->|HTTP Rule Providers<br/>rl-slot-1..8 & rl-direct| C["RouteHUD Local Server<br/>(Node.js 22 · 127.0.0.1:17080)"]
-    C -->|External Controller API<br/>127.0.0.1:9090| B
-    D["Dynamic Island HUD<br/>(WPF + Win32 Z-Order)"] <-->|Live status & 1-click route| C
-    E["Web Dashboard<br/>(127.0.0.1:17080)"] <-->|Manage apps / IPPure / Speedtest| C
-```
+![Node latency and IPPure results with a new fallback selected for confirmation](./docs/assets/dashboard-nodes.png)
 
-1. Your mihomo client loads the RouteHUD override script ([flclash-routelens.js](./mihomo-override/flclash-routelens.js)), creating `RL-Default`, 8 reusable node slots (`RL-Slot-1..8`), and local HTTP `rule-providers`.
-2. When you change an app's route in the **Dynamic Island HUD** or **Web Dashboard**, RouteHUD updates the rule files on `127.0.0.1:17080`, triggers hot refresh via the mihomo External Controller API (without restarting your proxy client), and optionally closes stale connections for that app only after refresh succeeds.
+## Windows and applications
 
----
+Drag the capsule along the title bar or choose **居中** to center it. Show it on all visible windows or the active window only. Rules match a process name or path, so two windows of `chrome.exe` normally share a route. Up to **eight distinct pinned nodes** can be active at once. Multiple apps can share a slot.
 
-## Requirements
+| Mode | Light | Dark |
+| --- | :---: | :---: |
+| Always visible | <img src="./docs/assets/capsule-always-light.png" width="215" alt="Light HUD"/> | <img src="./docs/assets/capsule-always-dark.png" width="215" alt="Dark HUD"/> |
+| Fade on hover (default) | <img src="./docs/assets/capsule-fade-light.png" width="215" alt="Faded light HUD"/> | <img src="./docs/assets/capsule-fade-dark.png" width="215" alt="Faded dark HUD"/> |
+| Edge peek | <img src="./docs/assets/capsule-peek-light.png" width="125" alt="Light edge strip"/> | <img src="./docs/assets/capsule-peek-dark.png" width="125" alt="Dark edge strip"/> |
 
-- **OS**: Windows 10 / Windows 11 (x64)
-- **Runtime**: [Node.js 22+](https://nodejs.org/) (zero `npm install` needed — uses built-in Node 22 APIs only)
-- **Proxy Client**: A mihomo (Clash Meta) client with **TUN mode** + **Rule mode** + **External Controller** enabled
+## Client support
 
-### Client Compatibility Matrix (`v0.4-preview`)
+| Client | Verification and requirements |
+| --- | --- |
+| Sparkle | Named pipe access, fixed-rule matches and separate fallback and pinned IP probes verified on mihomo v1.19.30. Dashboard binding and manual import are available. |
+| FlClash | Routing verified on 0.9.5 with mihomo v1.19.34. Supports local script binding. The separate controller wizard restarts FlClash. |
+| CokeCloud | Dynamic controller discovery verified. Override support depends on the client. Use manual setup if the binding option is unavailable. |
+| Clash Verge Rev | Dedicated profile script binding verified on a configuration copy. Shared and custom scripts require review. |
+| Mihomo Party / Clash Party | Standard layout tested with fixture profiles. |
+| Clash for Windows | Experimental remote profile parser. Requires a compatible core and subscription refresh. |
+| Other mihomo clients | Enter the local controller manually. Per-app routing requires compatible override support and process attribution. |
 
-| Client | Status | Notes |
-| :--- | :---: | :--- |
-| **FlClash 0.9.5** (`mihomo v1.19.34`) | **Verified** | Full end-to-end testing (controller discovery, override script, multi-window HUD, slot switching) |
-| **Clash Verge Rev** | Preview | Auto-detects config path; enable External Controller manually and apply override script |
-| **Mihomo Party / Clash Party** | Preview | Auto-detects standard install path (portable paths can be entered manually in dashboard) |
-| **Clash Nyanpasu / Other mihomo** | Preview | Manual `127.0.0.1:<port>` + secret entry supported in the **Multi-Client** tab |
+Slots can include proxy providers. Encrypted or provider-only profiles and unsupported cores may only allow latency checks. TUN can help the client attribute traffic to processes. App policies are shared locally across clients. Recheck node names and rule matches after switching.
 
-> **Known Limitations (`v0.4-preview`)**
-> - **Strict override mode** replaces your subscription's built-in domain/IP rules with LAN-direct + per-app rules + `RL-Default` fallback.
-> - Subscriptions that define nodes **only** via `proxy-providers` (with an empty inline `proxies:` list) currently cannot populate fixed-node slots (`RL-Slot-1..8`). Fixed Direct and Default Fallback still work.
-> - The `desktop/` folder is an **experimental Tauri skeleton** not yet packaged for release; please use the Node.js + WPF runtime for preview testing.
+## Privacy and network access
 
----
+- The dashboard listens on `127.0.0.1:17080`. Controllers use loopback HTTP or a verified Sparkle pipe. Dashboard setup checks the request origin and an ephemeral token.
+- The dashboard queries `https://my.ippure.com/v1/info` and may fall back to `http://ip-api.com/json` through a verified proxy port. The dashboard’s default probe follows system routing. The HUD uses an isolated temporary core to query IPPure through supported fallback and foreground pinned nodes. Successful results are cached for five minutes. Failed checks retry after about a minute.
+- Latency checks request `http://www.gstatic.com/generate_204`. Batch purity checks also query IPPure through each supported node. These services see the respective exit addresses.
+- `%APPDATA%\RouteLens\state.json` may contain manually entered secrets and app policies. Keep state, profiles, backups and logs local. Redact IPs, node names, subscriptions, process paths and visited domains from reports.
 
-## Quick Start
+## Run from source
 
-### 1. Clone or Download
-
-```bash
-git clone https://github.com/Herowhale/RouteHUD.git
-cd RouteHUD
-```
-
-### 2. Configure Your mihomo Client (Recommended Manual Setup)
-
-1. **Enable External Controller** in your client (loopback only, e.g. `127.0.0.1:9090` with a secret).
-2. **Add the Override Script**: Copy [mihomo-override/flclash-routelens.js](./mihomo-override/flclash-routelens.js) into your client's Scripts / Overrides section and enable it on your active profile.
-3. **Switch to `Rule` Mode** and keep **TUN Mode** enabled.
-
-> **Optional FlClash Helper Scripts**: If you use FlClash and want guided setup, you can run them explicitly from the **Multi-Client** tab in the dashboard or via CLI (`node demo/enable-flclash-controller.mjs` / `node demo/bind-flclash-script.mjs`). Note that these scripts temporarily restart FlClash and back up `database.sqlite` before modifying config. **Normal startup never modifies or restarts your proxy client.**
-
-### 3. Launch RouteHUD
-
-Double-click **`Start-RouteHUD.bat`** (or **`启动RouteHUD.bat`**) in the repository root — or run:
+Use Windows PowerShell and Node.js 22 with `node:sqlite` available. The portable build uses 22.24.0. The preview runtime has no npm dependencies.
 
 ```powershell
+git clone https://github.com/Herowhale/RouteHUD.git
+cd RouteHUD
 node demo/launcher.mjs --panel
 ```
 
-This starts:
-- Local backend & dashboard at `http://127.0.0.1:17080/`
-- The Windows Dynamic Island HUD (attached to all visible windows by default, switchable to active-window-only)
+`demo/` contains the shipped Node.js and WPF app. `mihomo-override/` holds the [strict override](./mihomo-override/flclash-routelens.js). `desktop/` is an experimental Tauri scaffold. Run `node --test "demo/*.test.mjs"` for tests and `.\scripts\build-portable.ps1` for the Windows archive. The builder checks the pinned Node.js ZIP against its SHA-256.
 
----
-
-## Privacy, Network & Security Transparency
-
-- **Loopback-Only Control**: RouteHUD binds strictly to `127.0.0.1:17080` and enforces loopback-only targets for mihomo controller requests, plus `Host` / `Origin` / `Content-Type` / `X-Frame-Options: DENY` checks.
-- **External Requests Triggered**:
-  - Opening the dashboard or HUD queries `https://my.ippure.com/v1/info` (falling back to `http://ip-api.com/json`) to display your current fallback exit IP and purity score.
-  - Clicking **Speedtest** asks your local mihomo controller to probe `http://www.gstatic.com/generate_204`.
-  - RouteHUD collects **zero telemetry** and sends no data to any author-operated server.
-- **Local State Storage**: Routing rules and manually entered controller settings are saved locally at `%APPDATA%\RouteHUD\state.json`. **Do not share `state.json` directly in bug reports** without redacting the `secret` field.
-- **Exit IP Attribution Note**: The IPPure card reflects the fallback/default outbound probe. When an app is pinned to a separate fixed node, the HUD explicitly labels the displayed IP as `兜底 IP` (Fallback IP) rather than misattributing it to the pinned slot.
-
----
-
-## Stopping RouteHUD & Restoring Client Config
-
-- **Stop the HUD**: Right-click the RouteHUD icon in the Windows system tray → **Exit (`退出 RouteHUD 灵动岛`)**.
-- **Stop the Background Server**: Close the terminal or run:
-  ```powershell
-  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'demo[\\/]server\.mjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  ```
-- **Restore Your Proxy Client**: Simply disable or remove the `RouteHUD` override script from your subscription profile in FlClash / Verge Rev / Mihomo Party, and reload the profile. Your original subscription rules return immediately. (If you used the FlClash SQLite helper, timestamped backups are kept in `%APPDATA%\com.follow\clash\database.backup-*.sqlite`.)
-
----
-
-## Project Structure
-
-```text
-RouteHUD/
-├── Start-RouteHUD.bat                  # One-click Windows launcher (EN)
-├── 启动RouteHUD.bat                    # One-click Windows launcher (ZH)
-├── demo/
-│   ├── launcher.mjs                    # Safe unified launcher (backend + HUD + optional browser)
-│   ├── server.mjs                      # Zero-dependency Node.js 22 backend & rule-provider server
-│   ├── index.html                      # Visual web dashboard
-│   ├── hud-capsule.ps1                 # Native WPF + Win32 Dynamic Island HUD (v5.4)
-│   ├── enable-flclash-controller.mjs   # Optional FlClash external-controller helper
-│   └── bind-flclash-script.mjs         # Optional FlClash script-binding helper
-├── mihomo-override/
-│   └── flclash-routelens.js            # Strict per-app routing override script for mihomo
-├── docs/assets/                        # Showcase screenshots
-├── desktop/                            # Experimental Tauri + React skeleton (not yet packaged)
-├── CHANGELOG.md
-└── LICENSE                             # MIT
-```
-
----
-
-## Roadmap
-
-- [ ] Per-slot exit IP verification (probing IPPure through each pinned `RL-Slot-*` node directly)
-- [ ] `proxy-providers` subscription support in the override script
-- [ ] True per-client isolated rule profiles when switching between multiple mihomo clients
-- [ ] Packaged standalone Windows installer (Tauri / single-binary build) with built-in i18n (EN / ZH)
-
----
-
-## Contributing & Feedback
-
-This is a **`v0.4-preview`** public preview release! Issues, PRs, and compatibility test reports (especially for Clash Verge Rev, Mihomo Party, multi-monitor / mixed-DPI setups) are very welcome.
-
-## License
-
-[MIT License](./LICENSE)
-
----
+[First-run guide and troubleshooting](./docs/GETTING_STARTED.md#english) · [Report an issue](https://github.com/Herowhale/RouteHUD/issues) · [MIT License](./LICENSE)
 
 ## Acknowledgements
 

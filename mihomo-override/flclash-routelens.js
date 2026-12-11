@@ -1,9 +1,6 @@
-// RouteLens 面板配套 - FlClash 覆写脚本
-//
-// 用法：
-//   1. FlClash -> 工具 -> 覆写/脚本 -> 新建，粘贴本脚本并保存
-//   2. 在订阅配置的「覆写」里启用本脚本，FlClash 切到「规则」模式，TUN 保持开启
-//   3. 打开 RouteLens 面板，所有联网应用会自动列出，直接下拉选直连/节点，无需再改本脚本
+// RouteHUD · mihomo 严格分流覆写
+// 在当前订阅启用并使用规则模式。此脚本会替换订阅的域名和 IP 分流规则。
+// Disable this override on the active profile to restore the subscription's routing rules.
 
 const RULE_SERVER = 'http://127.0.0.1:17080';
 const SLOT_COUNT = 8;
@@ -18,20 +15,21 @@ function main(config) {
     g => g.name !== DEFAULT_NAME && !/^RL-Slot-\d+$/.test(g.name)
   );
   const nodes = (config.proxies || []).map(p => p.name);
-  const defaultGroup = DEFAULT_GROUP || (groups[0] && groups[0].name) || 'DIRECT';
+  const providerNames = Object.keys(config['proxy-providers'] || {});
+  const originalMatch = (config.rules || []).find(rule => /^MATCH\s*,/i.test(rule));
+  const originalFallback = originalMatch && originalMatch.split(',')[1]?.trim();
+  const defaultGroup = DEFAULT_GROUP || groups.find(g => g.name === originalFallback)?.name || groups[0]?.name;
+  const defaultProxies = [...new Set([defaultGroup, ...nodes, 'DIRECT'].filter(Boolean))];
+  const providerOptions = providerNames.length ? { use: providerNames } : {};
 
-  // 1. 添加 RouteLens/RouteHUD 专用选择组：1 个默认兜底组 + N 个固定节点槽位组
-  const defaultProxies = defaultGroup === 'DIRECT' ? ['DIRECT'] : [defaultGroup, 'DIRECT'];
-  groups.push({
-    name: DEFAULT_NAME,
-    type: 'select',
-    proxies: defaultProxies,
-  });
+  // A fixed fallback belongs to RouteHUD's selector. The subscription's groups keep their own selections.
+  groups.push({ name: DEFAULT_NAME, type: 'select', proxies: defaultProxies, ...providerOptions });
   for (let i = 1; i <= SLOT_COUNT; i++) {
     groups.push({
       name: `RL-Slot-${i}`,
       type: 'select',
-      proxies: [...nodes, 'REJECT'],
+      proxies: [...new Set([...nodes, 'REJECT'])],
+      ...providerOptions,
     });
   }
   config['proxy-groups'] = groups;

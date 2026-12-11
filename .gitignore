@@ -1,5 +1,7 @@
 # Dependencies & build artifacts
 node_modules/
+/dist/
+/runtime/
 desktop/dist/
 desktop/src-tauri/target/
 
@@ -9,6 +11,14 @@ desktop/src-tauri/target/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.bak
+*.dmp
+*.pem
+*.key
+*.pfx
 *backup*
 state.json
 state.json.*

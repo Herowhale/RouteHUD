@@ -1,6 +1,6 @@
 // RouteHUD 统一启动器：
-//   1. 检测后台规则服务 (127.0.0.1:17080)，校验 service === 'RouteHUD'，未启动则静默拉起
-//   2. 检测 FlClash 外部控制器与覆写脚本：已就绪则直接跳过；首次使用自动一键配置（带备份）
+//   1. 先重启本目录的后台规则服务，确认新进程监听 127.0.0.1:17080 且健康检查通过
+//   2. 仅在指定 --setup-flclash 时运行 FlClash 配置向导
 //   3. 检测桌面悬浮胶囊，未启动则拉起
 //   4. 可选参数 --panel 同时打开总览面板
 
@@ -8,8 +8,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { listListeners } from './client-discovery.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = 17080;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
 const SERVER_JS = path.join(__dirname, 'server.mjs');
 const CAPSULE_PS1 = path.join(__dirname, 'hud-capsule.ps1');
 const ENABLE_CTRL_JS = path.join(__dirname, 'enable-flclash-controller.mjs');
@@ -17,7 +20,8 @@ const BIND_SCRIPT_JS = path.join(__dirname, 'bind-flclash-script.mjs');
 
 function getJson(urlPath) {
   return new Promise((resolve, reject) => {
-    const req = http.get(`http://127.0.0.1:17080${urlPath}`, { timeout: 1500 }, (res) => {
+    const req = http.get(BASE_URL + urlPath, { agent: false, timeout: urlPath === '/api/status' ? 8000 : 1500 }, (res) => {
+      res.on('error', reject);
       let d = '';
       res.on('data', (c) => (d += c));
       res.on('end', () => {
@@ -41,29 +45,75 @@ async function isRouteHudHealthy() {
   }
 }
 
+async function backendOwner() {
+  const matches = (await listListeners()).filter(entry => entry.port === PORT && entry.host === '127.0.0.1');
+  if (matches.length > 1 || matches[0]?.wildcard) {
+    throw new Error('端口被其他服务占用，无法确认后台归属');
+  }
+  return matches[0]?.pid;
+}
+
+// 仅匹配本启动器生成的完整命令行。先固定进程句柄，再核对脚本路径和监听 PID，防止误停其他实例。
+function stopBackend(pid) {
+  const script = String.raw`
+$ErrorActionPreference = 'Stop'
+$targetId = [int]$env:RH_BACKEND_PID
+$target = Get-Process -Id $targetId
+$null = $target.Handle
+$info = Get-CimInstance Win32_Process -Filter "ProcessId=$targetId"
+$exe = [regex]::Escape($target.Path)
+$file = [regex]::Escape($env:RH_SERVER_JS)
+$pattern = '^\s*(?:"' + $exe + '"|' + $exe + ')\s+(?:"' + $file + '"|' + $file + ')\s*$'
+if ($info.Name -ne 'node.exe' -or $info.CommandLine -notmatch $pattern) { exit 2 }
+$listeners = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $env:RH_PORT -State Listen)
+if ($listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $targetId -or $target.HasExited) { exit 3 }
+Stop-Process -InputObject $target -ErrorAction Stop
+if (-not $target.WaitForExit(4000)) { exit 4 }
+`;
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      windowsHide: true, stdio: 'ignore', timeout: 12000,
+      env: { ...process.env, RH_BACKEND_PID: String(pid), RH_SERVER_JS: SERVER_JS, RH_PORT: String(PORT) },
+    });
+  } catch (err) {
+    if (err.status === 2) throw new Error('端口由其他程序或另一目录的实例占用，已取消启动');
+    throw new Error('无法确认或停止原后台，请检查进程权限和端口占用');
+  }
+}
+
 async function ensureServer() {
-  if (await isRouteHudHealthy()) {
-    console.log('[OK] RouteHUD 后台服务已在运行 (http://127.0.0.1:17080/)');
-    return true;
-  }
-
-  console.log('[..] 启动 RouteHUD 后台服务...');
-  const child = spawn(process.execPath, [SERVER_JS], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  child.unref();
-
-  for (let i = 0; i < 25; i++) {
-    await new Promise((r) => setTimeout(r, 200));
-    if (await isRouteHudHealthy()) {
-      console.log('[OK] RouteHUD 后台服务启动成功 (http://127.0.0.1:17080/)');
-      return true;
+  try {
+    const oldPid = await backendOwner();
+    if (oldPid) {
+      console.log('[..] 检查并停止本目录的 RouteHUD 后台，PID', oldPid);
+      stopBackend(oldPid);
+      if (await backendOwner()) throw new Error('原端口仍被占用，已取消启动');
     }
+
+    console.log('[..] 启动 RouteHUD 后台服务...');
+    const child = spawn(process.execPath, [SERVER_JS], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    let startupError;
+    child.once('error', err => { startupError = err; });
+    child.unref();
+
+    for (let i = 0; i < 25; i++) {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      if (startupError) throw startupError;
+      if (child.exitCode !== null || child.signalCode) throw new Error('新后台已提前退出');
+      if (await isRouteHudHealthy() && await backendOwner() === child.pid) {
+        console.log('[OK] RouteHUD 后台服务启动成功', BASE_URL, 'PID', child.pid);
+        return true;
+      }
+    }
+    throw new Error('新后台未通过健康检查');
+  } catch (err) {
+    console.error('[ERR] RouteHUD', BASE_URL, err.message);
+    return false;
   }
-  console.error('[ERR] RouteHUD 后台服务启动超时（请检查 17080 端口是否被其他程序占用）');
-  return false;
 }
 
 async function ensureFlClashReady() {
@@ -81,7 +131,7 @@ async function ensureFlClashReady() {
 
   // 仅当当前活动客户端就是 FlClash 时才自动配置 FlClash，避免误改其他客户端
   const flclash = (status.clients || []).find((c) => c.id === 'flclash');
-  if (!flclash || !flclash.found || !flclash.active) return;
+  if (!flclash || !flclash.found || (!flclash.active && (status.connected || status.clients.some(c => c.running)))) return;
 
   if (!status.connected && !flclash.controller_configured) {
     console.log('[..] 首次配置：正在开启 FlClash 外部控制器...');
@@ -145,5 +195,5 @@ if (process.argv.includes('--setup-flclash')) {
 ensureCapsule();
 
 if (process.argv.includes('--panel')) {
-  spawn('cmd', ['/c', 'start', '', 'http://127.0.0.1:17080/'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  spawn('cmd', ['/c', 'start', '', BASE_URL + '/'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }

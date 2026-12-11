@@ -2,211 +2,91 @@
 
 # RouteHUD
 
-**面向 Windows mihomo / Clash Meta 客户端的可视化按应用分流与灵动岛 HUD**
+**在 Windows 窗口标题栏查看应用实际走向，把不同应用固定到不同节点。**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-2563EB.svg)](./LICENSE)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0EA5E9.svg)](#环境要求)
-[![Runtime: Node.js 22+](https://img.shields.io/badge/Node.js-22%2B%20零依赖-16A34A.svg)](#快速开始)
-[![Release: v0.4-preview](https://img.shields.io/badge/Release-v0.4--preview-F59E0B.svg)](./CHANGELOG.md)
+[English](./README.md) · **简体中文** · [更新记录](./CHANGELOG.md) · [MIT](./LICENSE)
 
-[English](./README.md) | **简体中文**
+**[下载 Windows x64 便携版](https://github.com/Herowhale/RouteHUD/releases/download/v0.5-preview/RouteHUD-windows-x64-portable.zip)**　·　[图解新手指南](./docs/GETTING_STARTED.md)　·　[复制 Agent 部署提示词](./docs/AGENT_DEPLOY.md)
 
-*一眼看清每个窗口正在走的出口 IP 与节点。Chrome 固定日本、Edge 固定加拿大、B 站/抖音固定直连，彻底告别规则冲突与反复切客户端。*
-
-<br/>
-
-<img src="./docs/assets/dual-window-comparison.png" alt="RouteHUD 双浏览器并排对比：左侧 Chrome 走日本原生住宅 IP，右侧 Edge 走加拿大原生住宅 IP" width="100%"/>
-
-*实机双窗口并排验证：左侧 Chrome 固定日本住宅节点，右侧 Edge 固定加拿大住宅节点，两个窗口顶部同时显示各自的灵动胶囊，互不干扰。*
+Windows 10 / 11 x64　·　[v0.5-preview 预发布版](https://github.com/Herowhale/RouteHUD/releases/tag/v0.5-preview)　·　内含 Node.js 运行时
 
 </div>
 
----
+例如，Chrome 固定走悉尼，Edge 固定走多伦多，Steam 直连，其余应用走东京。把鼠标移到 Chrome 标题栏，就能看到固定节点是否生效，哪些连接还走了其他出口。
 
-## 为什么做 RouteHUD？
-
-在 Windows 上开启代理客户端（如 **FlClash** 或其他 **mihomo** 内核客户端）的 TUN 模式时，传统的域名/IP 规则模式经常带来两个痛点：
-
-1. **分流不可控 / 混合走向**：想让抖音、B 站直连提速，切到规则模式后，某些需要代理的工作软件却有一部分流量走了本地直连；或者规则集偶尔不生效导致卡顿。
-2. **当前窗口走哪条线路完全黑盒**：不知道眼前这个浏览器或客户端到底走的是直连还是哪个国家节点，每次都要切回代理软件翻连接日志。
-
-**RouteHUD** 用一套基于 mihomo 的**三层严格按应用分流架构** + 附着在窗口顶部的 **Windows 原生灵动岛 HUD** 解决这两个问题。
-
----
-
-## 界面展示（苹果磨砂白 / 黑曜石暗夜双主题）
-
-灵动岛内置 **苹果磨砂白** 与 **黑曜石暗夜** 两套主题，采用 ClearType 锐利字体渲染与 0.8px 发丝边框。
-
-### 灵动岛展开态（悬停或点击展开）
-
-| 苹果磨砂白 (`磨砂白`) | 黑曜石暗夜 (`暗夜黑`) |
+| 固定规则已命中 | 同时观测到两个出口 |
 | :---: | :---: |
-| <img src="./docs/assets/island-expanded-light.png" alt="RouteHUD 展开态 磨砂白主题" width="380"/> | <img src="./docs/assets/island-expanded-dark.png" alt="RouteHUD 展开态 暗夜黑主题" width="380"/> |
+| <img src="./docs/assets/island-expanded-light.png" width="400" alt="Chrome 已命中悉尼固定规则，兜底和固定 IP 各自显示"/> | <img src="./docs/assets/island-expanded-dark.png" width="400" alt="Chrome 同时使用悉尼与直连，胶囊显示混合出口"/> |
 
-### 三种常驻/隐藏形态（黑白对照）
+截图取自实际界面，使用示例节点、测试地址和模拟连接。**兜底 IP** 与 **固定 IP** 来自独立节点探测，点击可复制。**实际出口** 来自 mihomo 观测到的应用外网连接。多出口节点可能为不同请求分配不同 IP。
 
-| 显示模式 | 苹果磨砂白 (`磨砂白`) | 黑曜石暗夜 (`暗夜黑`) | 使用体验 |
-| :--- | :---: | :---: | :--- |
-| **常驻显示** | <img src="./docs/assets/capsule-always-light.png" alt="常驻显示 磨砂白" height="34"/> | <img src="./docs/assets/capsule-always-dark.png" alt="常驻显示 暗夜黑" height="34"/> | 高对比清晰常驻于窗口标题栏顶部 |
-| **悬停淡入**（默认） | <img src="./docs/assets/capsule-fade-light.png" alt="悬停淡入 磨砂白" height="34"/> | <img src="./docs/assets/capsule-fade-dark.png" alt="悬停淡入 暗夜黑" height="34"/> | 平时低透明度不抢眼，鼠标靠近立即清晰并展开 |
-| **顶边半隐藏** | <img src="./docs/assets/capsule-peek-light.png" alt="顶边半隐藏 磨砂白" height="24"/> | <img src="./docs/assets/capsule-peek-dark.png" alt="顶边半隐藏 暗夜黑" height="24"/> | 缩成极细顶边条，不遮挡浏览器顶部标签与菜单栏 |
+## 第一次使用
 
----
+1. 先打开已有的 mihomo / Clash Meta 客户端，确认能正常访问网络。RouteHUD 使用你已有的节点。
+2. [下载便携包和校验文件](https://github.com/Herowhale/RouteHUD/releases/tag/v0.5-preview)，完整解压，双击 `启动RouteHUD.bat`。面板在 [127.0.0.1:17080](http://127.0.0.1:17080/) 打开。
+3. 在「实时分流」查看应用连接。多个控制器同时运行时，到「多客户端接入」选择目标。需要密钥时，在本机面板填写。
+4. **只看连接，到这里就可以了。** 如果要固定应用，先阅读下方的规则变化，再点「启用应用分流」→「一键添加并绑定」。按提示从托盘正常退出客户端，保留 RouteHUD 运行。看到「已绑定，等待验证」后重新打开客户端，切换到规则模式。
+5. 展开 Chrome 胶囊，选择固定节点，再打开一个新网页。显示「已生效」代表固定规则和实际出口均已匹配。要解除固定，点「跟随默认」。
 
-## 核心特性
+> [!IMPORTANT]
+> 启用严格覆写会替换当前订阅的域名和 IP 分流规则。优先级依次为局域网直连、固定节点、固定直连、`RL-Default` 兜底。换线路可能断开该应用的旧连接。切换订阅后请检查绑定。升级前请先从托盘退出旧胶囊，详见[更新与还原](./docs/GETTING_STARTED.md#upgrade)。
 
-- **严格三层按应用分流（mihomo 本地 Rule Providers）**
-  1. **固定节点槽位（`RL-Slot-1..8`）**：把指定应用绑定到固定出口节点（如 Chrome → 日本、Edge → 加拿大），采用三阶段安全槽位切换机制，刷新失败时自动中止且不断开旧连接。
-  2. **固定直连（`rl-direct`）**：指定应用（抖音、B 站、微信、Steam 下载等）全部流量强制直连本地宽带。
-  3. **可配置兜底（`RL-Default`）**：一键切换「**默认走代理**（支持面板选兜底节点 + 批量测速）」或「**默认直连**」，并自动保留 IPv4 + IPv6 局域网直连。
-- **Windows 原生灵动岛 HUD（`WPF + Win32`）**
-  - **全部窗口 / 仅当前窗 一键切换**：
-    - `全部窗口`：分屏并排多窗口时，每个可见窗口顶部都同时显示各自胶囊（严格按 Win32 Z-Order 叠放，被遮挡窗口的胶囊不会穿透到前景；点击副窗胶囊立即切到该窗控制分流）。
-    - `仅当前窗`：只跟随当前活动主窗口，零多余浮窗。
-  - **窗口顶部自由拖动**：按住胶囊可沿当前窗口顶部左右拖动，避开浏览器标签栏或按钮；一键 `居中` 复位。
-  - **极低内存与 CPU 占用**：无 Electron 壳开销，纯 Node.js 22 后端 + 轻量 WPF 浮窗，PID 缓存 + 脏检查更新。
-- **可视化总览面板（`http://127.0.0.1:17080/`）**
-  - 实时按应用聚合活跃连接、自动识别中文应用名、标注已观测到的路由偏差与「待应用 / 重试」状态。
-  - **IPPure.com 纯净度检测**：面板内一键查询当前兜底出口的 IP、ASN、归属地、原生住宅/机房属性与风险系数。
-  - **兜底节点测速与切换**：批量测试节点延迟，直接在面板内切换兜底出口节点。
-  - **多客户端自动发现 & YAML 规则导出**：支持多客户端扫描接入，并可导出标准 mihomo 规则集。
+![实时应用分流面板，展示两个固定节点、直连和跟随默认](./docs/assets/dashboard-routes.png)
 
----
+## v0.5-preview 有哪些变化
 
-## 工作原理
+- **客户端自动发现**。优先检查本地控制器及进程归属，识别 Sparkle 命名管道和 CokeCloud 动态端口，排除 Cockpit Tools 及其子进程。
+- **覆写安装**。支持的客户端可在面板绑定当前订阅。写入前备份，运行中等待正常退出，等待期间可以取消。已有自定义脚本时请按提示处理。
+- **设置结果可见**。区分「已下发」「待验证」「已生效」「待应用」「设置失败」及路由偏差。监控模式可以预选，启用后到面板点「应用」。
+- **兜底与测速**。从生效的 `MATCH` 策略中选择节点或策略组，再点「应用兜底」。可单测或批量测延迟与 IPPure 纯净度。使用客户端原有策略组时，其他引用该组的规则也会受影响。
+- **按应用隐藏**。在胶囊点「隐藏此应用」，同进程的所有窗口都会隐藏。在「灵动岛设置」可恢复显示，或直接隐藏画图、Word。原分流规则继续生效。
 
-```mermaid
-flowchart LR
-    A["桌面应用窗口<br/>(Chrome / Edge / 抖音 / IDE)"] -->|TUN 接管流量| B["mihomo 内核<br/>(FlClash 等客户端)"]
-    B -->|本地 HTTP 规则集<br/>rl-slot-1..8 & rl-direct| C["RouteHUD 本地服务<br/>(Node.js 22 · 127.0.0.1:17080)"]
-    C -->|外部控制器 API<br/>127.0.0.1:9090| B
-    D["Windows 灵动岛 HUD<br/>(WPF + Win32 Z-Order)"] <-->|实时状态与一键切流| C
-    E["可视化 Web 面板<br/>(127.0.0.1:17080)"] <-->|应用分流 / IPPure / 测速| C
-```
+![选择新加坡作为待应用的兜底，并查看每个节点的延迟和纯净度](./docs/assets/dashboard-nodes.png)
 
-1. 代理客户端加载 RouteHUD 覆写脚本（[flclash-routelens.js](./mihomo-override/flclash-routelens.js)），注入 `RL-Default` 兜底组、8 个固定节点槽位（`RL-Slot-1..8`）与本地 HTTP 规则集。
-2. 在**灵动岛**或 **Web 面板**切换某个应用的去向时，RouteHUD 更新本地规则并通过 mihomo 外部控制器热刷新规则集，无需重启代理客户端即可生效。
+## 窗口与应用
 
----
+胶囊可沿窗口标题栏左右拖动，点击「居中」复位。支持「全部窗口」或「仅当前窗」。分流按进程名或进程路径匹配，同一个 `chrome.exe` 的多个窗口通常共享规则。最多同时固定 **8 个不同节点**，多个应用可共用同一槽位。
 
-## 环境要求
+| 显示模式 | 磨砂白 | 暗夜黑 |
+| --- | :---: | :---: |
+| 常驻显示 | <img src="./docs/assets/capsule-always-light.png" width="215" alt="常驻白色胶囊"/> | <img src="./docs/assets/capsule-always-dark.png" width="215" alt="常驻深色胶囊"/> |
+| 悬停淡入（默认） | <img src="./docs/assets/capsule-fade-light.png" width="215" alt="淡入白色胶囊"/> | <img src="./docs/assets/capsule-fade-dark.png" width="215" alt="淡入深色胶囊"/> |
+| 顶边半隐藏 | <img src="./docs/assets/capsule-peek-light.png" width="125" alt="浅色细条"/> | <img src="./docs/assets/capsule-peek-dark.png" width="125" alt="深色细条"/> |
 
-- **操作系统**：Windows 10 / Windows 11 (x64)
-- **运行环境**：[Node.js 22+](https://nodejs.org/)（**零第三方 npm 依赖**，无需 `npm install`）
-- **代理客户端**：任意基于 mihomo (Clash Meta) 内核、支持 **TUN 模式 + 规则模式 + 外部控制器** 的客户端
+## 客户端支持范围
 
-### 客户端兼容与实测状态（`v0.4-preview`）
+| 客户端 | 已验证的范围与条件 |
+| --- | --- |
+| Sparkle | 已在 mihomo v1.19.30 实测命名管道连接、固定规则命中、兜底与固定 IP 探测。支持面板绑定或手动导入。 |
+| FlClash | 0.9.5 / mihomo v1.19.34 已实测分流。支持本地脚本绑定。单独的控制器向导会重启 FlClash。 |
+| CokeCloud | 已验证自动识别动态控制端口。覆写能力取决于客户端，面板没有自动绑定入口时需手动接入。 |
+| Clash Verge Rev | 在配置副本验证了当前订阅独立扩展脚本的绑定。共享或自定义脚本需手动检查。 |
+| Mihomo Party / Clash Party | 用模拟配置验证标准目录布局的覆写绑定。 |
+| Clash for Windows | 实验支持在线订阅预处理，需兼容内核并刷新订阅。 |
+| 其他 mihomo 客户端 | 可手填本机外部控制器。按应用分流还需支持兼容的覆写与进程识别。 |
 
-| 客户端 | 当前状态 | 说明 |
-| :--- | :---: | :--- |
-| **FlClash 0.9.5**（`mihomo v1.19.34`） | **已实测通过** | 自动发现控制器、覆写脚本、8 槽固定节点、多窗口灵动岛完整联调通过 |
-| **Clash Verge Rev** | 预览支持 | 支持自动扫描配置目录；需手动开启外部控制器并导入覆写脚本 |
-| **Mihomo Party / Clash Party** | 预览支持 | 支持标准安装路径自动发现（便携版可在面板「多客户端接入」中手动填写地址与密钥） |
-| **Clash Nyanpasu / 其他 mihomo** | 预览支持 | 支持在面板手动填写 `127.0.0.1:<端口>` 与密钥接入 |
+支持节点提供器的槽位选择。加密订阅、仅远程提供器或缺少可用检测内核时，可能只能测速。建议开启 TUN 以便客户端获取进程归属。不同客户端共用本地应用策略，切换后请核对节点名和规则命中。
 
-> **当前预览版已知限制（`v0.4-preview`）**
-> - **严格覆写模式**会刻意替换订阅自带的按域名/IP 规则，仅保留局域网直连 + 按应用规则 + `RL-Default` 兜底。
-> - 仅通过 `proxy-providers` 加载节点、而顶层 `proxies` 为空的订阅，目前固定节点槽位（`RL-Slot-1..8`）暂不可选节点（固定直连与默认兜底不受影响）。
-> - 仓库中的 `desktop/` 目录为**实验性 Tauri 骨架**，暂未打包发布；体验版请直接使用 Node.js + WPF 入口。
+## 隐私与网络请求
 
----
+- 本地服务监听 `127.0.0.1:17080`。控制器使用回环 HTTP 或已核对归属的 Sparkle 命名管道。面板绑定操作校验来源与临时令牌。
+- 面板会访问 `https://my.ippure.com/v1/info`，失败时可经已核对的代理端口回退到 `http://ip-api.com/json`。面板默认探测受系统路由影响。胶囊会通过独立临时内核对支持的兜底和前台固定节点分别访问 IPPure，成功缓存 5 分钟，失败后约 1 分钟重试。
+- 测延迟会访问 `http://www.gstatic.com/generate_204`。「全部测速 + 纯净度」还会通过每个支持的节点请求 IPPure。检测服务能看到相应出口 IP。
+- `%APPDATA%\RouteLens\state.json` 可能包含手填密钥和应用策略。请将状态、配置、备份和日志留在本机。提交 Issue 前遮挡真实 IP、节点名、订阅、进程路径和访问域名。
 
-## 快速开始
+## 从源码启动
 
-### 1. 获取源码
-
-```bash
-git clone https://github.com/Herowhale/RouteHUD.git
-cd RouteHUD
-```
-
-### 2. 配置代理客户端（推荐手动接入）
-
-1. **开启外部控制器**：在代理客户端里开启回环外部控制器（如 `127.0.0.1:9090`）并设置随机密钥。
-2. **启用覆写脚本**：新建覆写脚本，粘贴 [mihomo-override/flclash-routelens.js](./mihomo-override/flclash-routelens.js) 的内容，并在当前订阅中启用该覆写。
-3. **切换到「规则」模式**，并保持 **TUN 模式** 开启。
-
-> **可选 FlClash 辅助脚本**：如果你使用 FlClash，也可以在 Web 面板的「多客户端接入」页按需手动触发辅助脚本（或运行 `node demo/enable-flclash-controller.mjs` / `node demo/bind-flclash-script.mjs`）。辅助脚本执行前会备份 `database.sqlite` 并短暂重启 FlClash。**日常直接启动 RouteHUD 不会修改或重启你的代理客户端。**
-
-### 3. 一键启动
-
-双击仓库根目录的 **`启动RouteHUD.bat`**（或 **`Start-RouteHUD.bat`**），或在终端运行：
+Windows PowerShell 和 Node.js 22（建议使用便携包同版本 22.24.0，含 `node:sqlite`）。运行预览版无需安装 npm 依赖。
 
 ```powershell
+git clone https://github.com/Herowhale/RouteHUD.git
+cd RouteHUD
 node demo/launcher.mjs --panel
 ```
 
-启动后将同时运行：
-- 本地分流服务与 Web 面板：`http://127.0.0.1:17080/`
-- Windows 灵动岛 HUD（默认「全部窗口」+「悬停淡入」+「苹果磨砂白」，可在岛底按钮或托盘右键随时切换）
+`demo/` 是当前发布的 Node.js + WPF 应用。`mihomo-override/` 包含[严格覆写脚本](./mihomo-override/flclash-routelens.js)。`desktop/` 是实验性 Tauri 骨架。运行 `node --test "demo/*.test.mjs"` 执行测试，运行 `.\scripts\build-portable.ps1` 构建便携包。构建脚本核验 Node.js 压缩包的 SHA-256。
 
----
-
-## 隐私、外连请求与安全说明
-
-- **仅限本机回环**：后端仅监听 `127.0.0.1:17080`，所有发往 mihomo 控制器的请求强制校验回环地址，并对入站请求校验 `Host`、`POST Origin`、`Content-Type` 与 `X-Frame-Options: DENY`。
-- **外部网络请求披露**：
-  - 打开 Web 面板或灵动岛时，会请求 `https://my.ippure.com/v1/info`（失败回退 `http://ip-api.com/json`）获取当前兜底出口 IP 与纯净度信息。
-  - 在面板点击节点测速时，会调用本地 mihomo 控制器对 `http://www.gstatic.com/generate_204` 测延迟。
-  - RouteHUD **没有任何埋点或遥测**，不会向作者服务器发送任何数据。
-- **本地状态文件**：分流配置与手填控制器信息保存在 `%APPDATA%\RouteHUD\state.json`。反馈 Issue 时**请勿直接上传原始 `state.json`**，或先删除其中的 `secret` 字段。
-- **出口 IP 归因说明**：IPPure 探测结果对应当前默认兜底出口；当应用绑定到独立固定节点时，灵动岛卡片会明确标注为 `兜底 IP`，避免误导。
-
----
-
-## 如何停止与恢复客户端配置
-
-- **退出灵动岛**：右键任务栏系统托盘里的 RouteHUD 图标 → 点击 **「退出 RouteHUD 灵动岛」**。
-- **停止本地后台服务**：关闭控制台窗口，或在 PowerShell 运行：
-  ```powershell
-  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'demo[\\/]server\.mjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  ```
-- **还原代理客户端**：只需在 FlClash / Verge Rev / Mihomo Party 中取消勾选或删除 `RouteHUD` 覆写脚本并重载订阅，即可立即恢复原订阅规则。（若曾运行过 FlClash SQLite 辅助脚本，原数据库已自动备份在 `%APPDATA%\com.follow\clash\database.backup-*.sqlite`。）
-
----
-
-## 目录结构
-
-```text
-RouteHUD/
-├── 启动RouteHUD.bat                    # Windows 一键启动入口（中文）
-├── Start-RouteHUD.bat                  # Windows 一键启动入口（英文）
-├── demo/
-│   ├── launcher.mjs                    # 统一启动器（本地服务 + 灵动岛 + 面板）
-│   ├── server.mjs                      # 零依赖 Node.js 22 后端与本地规则集服务
-│   ├── index.html                      # 可视化 Web 总览面板
-│   ├── hud-capsule.ps1                 # 原生 WPF + Win32 灵动岛 HUD（v5.4）
-│   ├── enable-flclash-controller.mjs   # 可选 FlClash 控制器开启辅助脚本
-│   └── bind-flclash-script.mjs         # 可选 FlClash 覆写绑定辅助脚本
-├── mihomo-override/
-│   └── flclash-routelens.js            # mihomo 严格按应用分流覆写脚本
-├── docs/assets/                        # 主页展示截图
-├── desktop/                            # 实验性 Tauri + React 桌面端骨架（暂未打包）
-├── CHANGELOG.md
-└── LICENSE                             # MIT
-```
-
----
-
-## 后续规划（Roadmap）
-
-- [ ] 支持按独立固定节点槽位（`RL-Slot-*`）定向探测对应出口的 IPPure 纯净度
-- [ ] 覆写脚本兼容仅含 `proxy-providers` 的订阅
-- [ ] 多客户端切换时的按客户端隔离策略配置
-- [ ] 独立打包 Windows 安装包（Tauri / 单文件分发）与界面中英双语切换
-
----
-
-## 参与贡献
-
-当前为 **`v0.4-preview`** 公开体验版！非常欢迎提交 Issue、PR，以及在 Clash Verge Rev、Mihomo Party、多屏混合 DPI 环境下的实测反馈。
-
-## 开源协议
-
-[MIT License](./LICENSE)
-
----
+[查看新手指南与常见问题](./docs/GETTING_STARTED.md) · [提交问题](https://github.com/Herowhale/RouteHUD/issues) · [MIT 开源协议](./LICENSE)
 
 ## 致谢
 

@@ -41,8 +41,12 @@ try { execSync('taskkill /IM FlClash.exe /F', { stdio: 'ignore' }); } catch {}
 await new Promise((r) => setTimeout(r, 2500));
 
 console.log('[3/4] 写入 external-controller = 127.0.0.1:9090 并保留/生成随机密钥...');
-const raw = JSON.parse(fs.readFileSync(PREFS_PATH, 'utf8'));
-const cfg = typeof raw['flutter.config'] === 'string' ? JSON.parse(raw['flutter.config']) : raw['flutter.config'];
+// Preserve exact 64-bit profile IDs across the nested Flutter JSON round trip.
+const parseConfig = text => JSON.parse(text, (key, value, context) =>
+  typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)
+    ? JSON.rawJSON(context.source) : value);
+const raw = parseConfig(fs.readFileSync(PREFS_PATH, 'utf8'));
+const cfg = typeof raw['flutter.config'] === 'string' ? parseConfig(raw['flutter.config']) : raw['flutter.config'];
 
 cfg.patchClashConfig = cfg.patchClashConfig || {};
 cfg.patchClashConfig['external-controller'] = '127.0.0.1:9090';
