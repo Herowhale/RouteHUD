@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { clientRunning, createInstaller, inspectOverrides, installerClients } from './override-installer.mjs';
 import { getAppNodes, getFallbackSelection, matchesAppRule } from './routing-options.mjs';
 import { checkNodePurity, createExitProbe, probeNodes } from './node-probe.mjs';
+import { APP_VERSION, REPO_URL, createUpdater } from './updater.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -42,6 +43,12 @@ const setupToken = randomUUID();
 const installer = createInstaller(process.env.APPDATA, () => fs.readFileSync(OVERRIDE_PATH, 'utf8'),
   async id => clientRunning(id, await windowsProcesses()), process.env.USERPROFILE);
 setInterval(() => { void installer.check(); }, 2000).unref();
+const updater = createUpdater({
+  installDir: path.resolve(__dirname, '..'),
+  currentVersion: APP_VERSION,
+  onBeforeRestart: () => { try { server.close(); } catch {} },
+});
+setTimeout(() => { void updater.check(false); }, 3000).unref();
 
 let bindingsCache = { at: 0, value: [] };
 function readOverrideBindings(force = false) {
@@ -962,6 +969,25 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (p === '/api/update/status' && req.method === 'GET') {
+      const force = url.searchParams.get('force') === '1';
+      const data = force ? await updater.check(true) : updater.getStatus();
+      return sendJson(res, 200, data);
+    }
+
+    if (p === '/api/update/apply' && req.method === 'POST') {
+      if (!hostHeader || req.headers.origin !== 'http://' + hostHeader ||
+          req.headers['x-routehud-setup'] !== setupToken) {
+        return sendJson(res, 403, { error: '请刷新本机 RouteHUD 面板再试。' });
+      }
+      try {
+        const data = await updater.apply();
+        return sendJson(res, 200, data);
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message || '自动更新失败' });
+      }
+    }
+
     // Follow the real MATCH selector. A stale UI may not write into a different profile.
     if (p === '/api/default-node' && req.method === 'POST') {
       const { nodeName, group, client } = await readJson(req);
@@ -1121,6 +1147,9 @@ const server = http.createServer(async (req, res) => {
           nodes: prox.nodes,
           groups: prox.groups,
           setup: setupStatus(),
+          app_version: APP_VERSION,
+          repo_url: REPO_URL,
+          update_info: updater.getStatus(),
           hud_enabled: state.hud_enabled,
           hud_scope: state.hud_scope,
           hidden_apps: state.hidden_apps,
@@ -1156,6 +1185,9 @@ const server = http.createServer(async (req, res) => {
           nodes: [],
           groups: [],
           setup: setupStatus(),
+          app_version: APP_VERSION,
+          repo_url: REPO_URL,
+          update_info: updater.getStatus(),
           hud_enabled: state.hud_enabled,
           hud_scope: state.hud_scope,
           hidden_apps: state.hidden_apps,

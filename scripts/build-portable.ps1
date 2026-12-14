@@ -11,7 +11,7 @@ $sha256 = '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366'
 $archiveName = "node-v$version-win-x64"
 $files = @(
     'Start-RouteHUD.bat', '启动RouteHUD.bat', 'LICENSE',
-    'demo/launcher.mjs', 'demo/server.mjs', 'demo/client-discovery.mjs', 'demo/node-probe.mjs', 'demo/routing-options.mjs', 'demo/override-installer.mjs', 'demo/index.html',
+    'demo/launcher.mjs', 'demo/server.mjs', 'demo/client-discovery.mjs', 'demo/node-probe.mjs', 'demo/routing-options.mjs', 'demo/override-installer.mjs', 'demo/updater.mjs', 'demo/index.html',
     'demo/hud-capsule.ps1', 'demo/enable-flclash-controller.mjs', 'demo/bind-flclash-script.mjs',
     'mihomo-override/flclash-routelens.js'
 )

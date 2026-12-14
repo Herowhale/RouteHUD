@@ -413,6 +413,7 @@
         <div class="page-sub" id="headerSub">查看应用的实时连接、流量和出口</div>
       </div>
       <div class="row">
+        <button class="btn sm" id="checkUpdateBtn" onclick="onCheckUpdateClick()">检查更新</button>
         <button class="btn sm" id="modeRuleBtn" style="display:none" onclick="switchRuleMode()">切换为规则模式</button>
         <button class="btn sm" onclick="checkIp(true)">IPPure 一键测纯净度</button>
         <button class="btn sm" onclick="refreshAll()">刷新状态</button>
@@ -429,6 +430,31 @@
         <button class="btn sm" id="cancelInstall">取消等待</button>
         <button class="btn sm" id="dismissInstall" hidden>知道了</button>
       </div>
+      <section class="card setup" id="updatePanel" hidden aria-live="polite" style="margin-bottom:14px">
+        <div class="card-hd">
+          <div>
+            <h2 class="card-title" id="updateTitle">检查更新</h2>
+            <div class="discovery-help" id="updateSubtitle"></div>
+          </div>
+          <div class="row" style="gap:6px">
+            <a class="btn sm" id="updateReleaseLink" href="https://github.com/Herowhale/RouteHUD/releases" target="_blank" rel="noopener">Release 详情 ↗</a>
+            <a class="btn sm" id="updateRepoLink" href="https://github.com/Herowhale/RouteHUD" target="_blank" rel="noopener">GitHub 项目页 ↗</a>
+            <button class="btn sm" id="closeUpdatePanel" type="button">收起</button>
+          </div>
+        </div>
+        <pre id="updateNotes" style="margin:10px 0;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.7"></pre>
+        <div id="updateProgressWrap" hidden style="margin:10px 0">
+          <div class="row" style="gap:10px;align-items:center">
+            <progress id="updateProgressBar" max="100" value="0" style="flex:1;height:10px"></progress>
+            <span id="updateProgressText" style="font-size:12px;color:var(--muted)"></span>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="applyUpdateBtn" type="button">从 GitHub 自动下载并更新</button>
+          <button class="btn sm" id="recheckUpdateBtn" type="button">重新检查</button>
+          <span id="updateExtraHint" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+      </section>
       <section class="card setup" id="routingSetup" hidden>
         <div class="card-hd">
           <h2 class="card-title" id="setupTitle">启用应用分流</h2>
@@ -1252,6 +1278,159 @@
         toast('RouteHUD 后台服务已停止，可关闭本页面。');
       } catch (e) { toast(e.message); }
     };
+
+    let latestUpdateInfo = null;
+    let dismissedUpdateTag = '';
+    let updatePanelOpenedManually = false;
+    let updatePollTimer = null;
+
+    function renderUpdateInfo(info) {
+      if (!info) return;
+      latestUpdateInfo = info;
+      const u = info.update;
+      const job = info.job || { state: 'idle' };
+      const busy = ['checking', 'downloading', 'verifying', 'extracting', 'applying', 'restarting'].includes(job.state);
+      const btn = document.getElementById('checkUpdateBtn');
+      if (btn) {
+        if (busy) {
+          btn.className = 'btn sm primary';
+          btn.textContent = `更新中 ${job.progress || 0}%`;
+        } else if (u?.has_update) {
+          btn.className = 'btn sm primary';
+          btn.textContent = `发现新版本 ${u.latest_version}`;
+        } else {
+          btn.className = 'btn sm';
+          btn.textContent = '检查更新';
+        }
+      }
+
+      const panel = document.getElementById('updatePanel');
+      const shouldShow = busy || job.state === 'error' || updatePanelOpenedManually ||
+        (u?.has_update && dismissedUpdateTag !== u.latest_version);
+      panel.hidden = !shouldShow;
+      if (!shouldShow) return;
+
+      document.getElementById('updateRepoLink').href = info.repo_url || 'https://github.com/Herowhale/RouteHUD';
+      document.getElementById('updateReleaseLink').href = u?.release_url || info.releases_url || 'https://github.com/Herowhale/RouteHUD/releases';
+      if (u?.has_update) {
+        document.getElementById('updateTitle').textContent = `发现新版本 ${u.latest_version}（当前 ${info.current_version}）`;
+        const sizeMb = u.asset_size ? ` · 安装包约 ${(u.asset_size / 1048576).toFixed(1)} MB` : '';
+        document.getElementById('updateSubtitle').textContent = `项目地址：${info.repo_url}${sizeMb}`;
+        document.getElementById('updateNotes').textContent = u.notes || '暂无更新说明。';
+      } else if (u) {
+        document.getElementById('updateTitle').textContent = `当前已是最新版本（${info.current_version}）`;
+        document.getElementById('updateSubtitle').textContent = `GitHub 最新发布：${u.latest_version} · 项目地址：${info.repo_url}`;
+        document.getElementById('updateNotes').textContent = u.notes || '暂无更新说明。';
+      } else {
+        document.getElementById('updateTitle').textContent = `检查更新（当前 ${info.current_version}）`;
+        document.getElementById('updateSubtitle').textContent = info.check_error || `项目地址：${info.repo_url}`;
+        document.getElementById('updateNotes').textContent = info.check_error ? `检查失败：${info.check_error}` : '点击「重新检查」从 GitHub 获取最新版本。';
+      }
+
+      const progWrap = document.getElementById('updateProgressWrap');
+      const progBar = document.getElementById('updateProgressBar');
+      const progText = document.getElementById('updateProgressText');
+      if (busy || job.state === 'error') {
+        progWrap.hidden = false;
+        progBar.value = job.progress || 0;
+        progText.textContent = job.state === 'error' ? ('更新失败：' + (job.error || '未知错误')) : (job.message || '处理中…');
+        progText.style.color = job.state === 'error' ? 'var(--red)' : 'var(--muted)';
+      } else {
+        progWrap.hidden = true;
+      }
+
+      const applyBtn = document.getElementById('applyUpdateBtn');
+      const extraHint = document.getElementById('updateExtraHint');
+      const canApply = !!(u?.has_update && u?.asset_url && info.can_auto_update);
+      applyBtn.hidden = !u?.has_update;
+      applyBtn.disabled = busy || !canApply;
+      if (info.is_git_repo && u?.has_update) {
+        extraHint.textContent = '检测到当前为 Git 源码目录，请运行 git pull 更新，或点击右上角前往 GitHub 下载便携包。';
+      } else if (u?.has_update && !u?.asset_url) {
+        extraHint.textContent = '该版本未附带便携版 ZIP，请点击右上角前往 GitHub 手动下载。';
+      } else if (busy) {
+        extraHint.textContent = '更新期间请保持当前页面打开，完成后将自动重启并刷新。';
+      } else {
+        extraHint.textContent = '';
+      }
+      document.getElementById('recheckUpdateBtn').disabled = busy;
+    }
+
+    async function checkGitHubUpdate(force = true) {
+      const btn = document.getElementById('recheckUpdateBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const info = await api('/api/update/status' + (force ? '?force=1' : ''));
+        renderUpdateInfo(info);
+        if (info.check_error) toast('检查更新失败: ' + info.check_error);
+        else if (info.update?.has_update) toast(`发现新版本 ${info.update.latest_version}`);
+        else if (force) toast('当前已是最新版本');
+      } catch (e) {
+        toast('检查更新失败: ' + e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function onCheckUpdateClick() {
+      updatePanelOpenedManually = true;
+      if (latestUpdateInfo?.update?.has_update) {
+        renderUpdateInfo(latestUpdateInfo);
+      } else {
+        checkGitHubUpdate(true);
+      }
+    }
+
+    function startUpdatePolling() {
+      if (updatePollTimer) clearInterval(updatePollTimer);
+      let restarted = false;
+      updatePollTimer = setInterval(async () => {
+        try {
+          const info = await api('/api/update/status');
+          if (restarted) {
+            clearInterval(updatePollTimer);
+            updatePollTimer = null;
+            toast('更新完成，正在刷新页面…');
+            setTimeout(() => location.reload(), 600);
+            return;
+          }
+          renderUpdateInfo(info);
+          if (info.job?.state === 'restarting') restarted = true;
+          if (info.job?.state === 'error' || info.job?.state === 'idle') {
+            clearInterval(updatePollTimer);
+            updatePollTimer = null;
+          }
+        } catch {
+          // 后台正在替换并重启，保持等待直到恢复响应
+          restarted = true;
+          const progText = document.getElementById('updateProgressText');
+          if (progText) progText.textContent = '正在替换文件并重启 RouteHUD，请稍候…';
+        }
+      }, 1000);
+    }
+
+    document.getElementById('applyUpdateBtn').onclick = async () => {
+      const u = latestUpdateInfo?.update;
+      if (!u?.has_update) return;
+      if (!confirm(`确认从 GitHub 自动下载并更新至 ${u.latest_version}？\n更新期间 RouteHUD 会短暂重启，你的应用分流配置会自动保留。`)) return;
+      try {
+        const info = await api('/api/update/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-RouteHUD-Setup': '__ROUTEHUD_SETUP_TOKEN__' },
+          body: '{}',
+        });
+        renderUpdateInfo(info);
+        startUpdatePolling();
+      } catch (e) {
+        toast('启动更新失败: ' + e.message);
+      }
+    };
+    document.getElementById('recheckUpdateBtn').onclick = () => checkGitHubUpdate(true);
+    document.getElementById('closeUpdatePanel').onclick = () => {
+      updatePanelOpenedManually = false;
+      if (latestUpdateInfo?.update?.latest_version) dismissedUpdateTag = latestUpdateInfo.update.latest_version;
+      document.getElementById('updatePanel').hidden = true;
+    };
     cancelInstall.onclick = () => submitSetup('cancel', statusData.setup?.task?.id);
     dismissInstall.onclick = () => {
       dismissedResult = JSON.stringify(statusData.setup?.task);
@@ -1512,7 +1691,12 @@
         <div class="side-row"><span>路由模式</span><span style="color:${s.mode==='rule'?'#86efac':'#fcd34d'}">${s.mode==='rule'?'规则模式':esc(s.mode||'未知')}</span></div>
         <div class="side-row"><span>TUN 接管</span><span style="color:${s.tun_enable?'#86efac':'#fcd34d'}">${!s.connected || s.tun_enable == null ? '未知' : s.tun_enable ? '已开启' : '未开启'}</span></div>
         <div class="side-row"><span>覆写槽位</span><span style="color:${s.override_ready?'#86efac':'#fcd34d'}">${s.override_ready?`${s.used_slots}/${s.rl_slot_count} 已用`:'未启用'}</span></div>
+        <div class="side-row" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
+          <span style="font-size:11px;color:var(--muted)">${esc(s.app_version || 'RouteHUD')}</span>
+          <a href="${esc(s.repo_url || 'https://github.com/Herowhale/RouteHUD')}" target="_blank" rel="noopener" style="font-size:11px;color:var(--accent);text-decoration:none">GitHub ↗</a>
+        </div>
       `;
+      if (s.update_info) renderUpdateInfo(s.update_info);
 
       document.getElementById('modeRuleBtn').style.display = (s.connected && s.mode && s.mode !== 'rule') ? 'inline-flex' : 'none';
       for (const field of document.querySelectorAll('#defaultModeSeg button, #fallbackNodeSelect, #manualAddBtn')) {
