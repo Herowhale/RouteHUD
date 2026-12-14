@@ -169,6 +169,12 @@ function commitFiles(changes) {
   }
   try {
     for (const c of pending) {
+      if (c.after === null) {
+        check(existing(c.file) === c.before, '文件已变化，请重新操作。');
+        if (fs.existsSync(c.file)) fs.unlinkSync(c.file);
+        written.push(c);
+        continue;
+      }
       const temp = c.file + '.' + backupId + '.tmp';
       try {
         fs.writeFileSync(temp, c.after, { flag: 'wx' });
@@ -181,9 +187,13 @@ function commitFiles(changes) {
     }
   } catch (error) {
     for (const c of written.reverse()) {
-      if (existing(c.file) !== c.after) continue;
-      if (c.before === null) fs.unlinkSync(c.file);
-      else fs.renameSync(c.file + '.routehud-backup-' + backupId, c.file);
+      if (c.after !== null && existing(c.file) !== c.after) continue;
+      if (c.after === null && fs.existsSync(c.file)) continue;
+      if (c.before === null) {
+        if (fs.existsSync(c.file)) fs.unlinkSync(c.file);
+      } else {
+        fs.renameSync(c.file + '.routehud-backup-' + backupId, c.file);
+      }
     }
     throw error;
   }
@@ -337,20 +347,308 @@ export function installOverride(plan, script) {
   return installParty(plan, script);
 }
 
+const VERGE_EMPTY_SCRIPT = 'function main(config) {\n  return config;\n}\n';
+
+function locateClientBase(root, id, home) {
+  if (id === 'clash-for-windows') root = home;
+  const client = clients.get(id);
+  check(client && root, '该客户端暂不支持自动管理。');
+  const found = client.dirs.filter(d => fs.existsSync(safePath(root, path.join(d, client.file))));
+  check(found.length === 1, '未找到唯一的本机配置目录，请手动检查。');
+  const base = safePath(root, found[0]);
+  const file = safePath(base, client.file);
+  return { id, base, file, client };
+}
+
+function partyHasRouteHud(profile, lines) {
+  const prefix = profile.indent + '  ';
+  const fields = profile.body.flatMap((line, i) => line.startsWith(prefix + 'override:') ? [i] : []);
+  for (const offset of fields) {
+    const lineIdx = profile.start + 1 + offset;
+    const value = lines[lineIdx].slice(prefix.length + 'override:'.length).trim();
+    if (value.startsWith('[') && value.endsWith(']')) {
+      const inner = value.slice(1, -1).trim();
+      if (inner && inner.split(',').some(v => { try { return identifier(v) === 'routehud'; } catch { return false; } })) return true;
+    } else if (!value) {
+      for (let next = lineIdx + 1; next < profile.end && lines[next].startsWith(prefix + '  - '); next++) {
+        try { if (identifier(lines[next].slice(prefix.length + 4)) === 'routehud') return true; } catch {}
+      }
+    }
+  }
+  return false;
+}
+
+function inspectParty(base, file) {
+  const raw = read(file);
+  const index = indexYaml(raw, 'id', false);
+  const boundProfiles = index.entries.filter(p => partyHasRouteHud(p, index.lines)).length;
+  const catalog = safePath(base, 'override.yaml');
+  const catalogRaw = existing(catalog);
+  let hasCatalog = false;
+  if (catalogRaw !== null) {
+    const overrides = indexYaml(catalogRaw, 'id', false);
+    hasCatalog = overrides.entries.some(e => e.id === 'routehud');
+  }
+  const scriptFile = safePath(base, 'override/routehud.js');
+  const scriptRaw = existing(scriptFile);
+  const hasScript = scriptRaw !== null && isManaged(scriptRaw);
+  const bound = boundProfiles > 0 || hasCatalog || hasScript;
+  const detail = boundProfiles > 0
+    ? `已在 ${boundProfiles} 个订阅中绑定 RouteHUD 覆写`
+    : (hasCatalog || hasScript ? '存在未绑定的 RouteHUD 覆写残留' : '未绑定 / 已还原');
+  return { bound, detail };
+}
+
+function inspectVerge(base, file) {
+  const raw = read(file);
+  const index = indexYaml(raw, 'uid', false);
+  let count = 0;
+  for (const item of index.entries) {
+    try {
+      if (field(item, 'type') !== 'script') continue;
+      const name = field(item, 'file');
+      if (!/^[\w-]+\.js$/i.test(name)) continue;
+      const target = safePath(base, path.join('profiles', name));
+      const content = existing(target);
+      if (content && isManaged(content)) count++;
+    } catch {}
+  }
+  return {
+    bound: count > 0,
+    detail: count > 0 ? `已在 ${count} 个扩展脚本中写入 RouteHUD 覆写` : '未绑定 / 已还原',
+  };
+}
+
+function inspectFlClash(base) {
+  const { DatabaseSync } = require('node:sqlite');
+  const file = safePath(base, 'database.sqlite');
+  if (!fs.existsSync(file)) return { bound: false, detail: '未找到数据库' };
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const scripts = db.prepare('SELECT CAST(id AS TEXT) AS id, label FROM scripts').all();
+    const managedIds = new Set();
+    for (const s of scripts) {
+      if (!/^\d+$/.test(s.id)) continue;
+      const scriptFile = safePath(base, 'scripts/' + s.id + '.js');
+      const content = existing(scriptFile);
+      if (content && isManaged(content)) managedIds.add(s.id);
+    }
+    const profiles = db.prepare('SELECT CAST(script_id AS TEXT) AS script FROM profiles WHERE script_id IS NOT NULL').all();
+    const boundProfiles = profiles.filter(p => managedIds.has(p.script)).length;
+    const bound = boundProfiles > 0 || managedIds.size > 0;
+    const detail = boundProfiles > 0
+      ? `已在 ${boundProfiles} 个订阅中绑定 RouteHUD 覆写`
+      : (managedIds.size > 0 ? '存在未绑定的 RouteHUD 脚本' : '未绑定 / 已还原');
+    return { bound, detail };
+  } finally { db.close(); }
+}
+
+function inspectClash(base) {
+  const file = safePath(base, 'parsers.yaml');
+  const raw = existing(file);
+  if (!raw) return { bound: false, detail: '未绑定 / 已还原' };
+  const matches = raw.match(/^  # RouteHUD begin /gm);
+  const count = matches ? matches.length : 0;
+  return {
+    bound: count > 0,
+    detail: count > 0 ? `已在 ${count} 个订阅预处理器中写入 RouteHUD 覆写` : '未绑定 / 已还原',
+  };
+}
+
+export function inspectOverrides(root, home) {
+  const results = [];
+  for (const c of installerClients(root, home)) {
+    try {
+      const { base, file } = locateClientBase(root, c.id, home);
+      let info;
+      if (c.id === 'clash-for-windows') info = inspectClash(base);
+      else if (c.id === 'flclash') info = inspectFlClash(base);
+      else if (c.id === 'clash-verge-rev') info = inspectVerge(base, file);
+      else info = inspectParty(base, file);
+      results.push({ id: c.id, name: c.name, ...info });
+    } catch {
+      results.push({ id: c.id, name: c.name, bound: false, detail: '无法读取配置状态' });
+    }
+  }
+  return results;
+}
+
+export function planUninstall(root, id, home) {
+  const { base, file } = locateClientBase(root, id, home);
+  return { id, base, file };
+}
+
+function uninstallParty({ base, file }) {
+  const changes = [];
+  const raw = read(file);
+  const index = indexYaml(raw, 'id', false);
+  // 从后往前修改行，避免行号偏移
+  for (const profile of [...index.entries].reverse()) {
+    const prefix = profile.indent + '  ';
+    const fields = profile.body.flatMap((line, i) => line.startsWith(prefix + 'override:') ? [i] : []);
+    if (fields.length !== 1) continue;
+    const lineIdx = profile.start + 1 + fields[0];
+    const value = index.lines[lineIdx].slice(prefix.length + 'override:'.length).trim();
+    if (value.startsWith('[') && value.endsWith(']')) {
+      const inner = value.slice(1, -1).trim();
+      if (!inner) continue;
+      const parts = inner.split(',').map(v => v.trim());
+      const kept = parts.filter(v => { try { return identifier(v) !== 'routehud'; } catch { return true; } });
+      if (kept.length !== parts.length) {
+        index.lines[lineIdx] = prefix + 'override: [' + kept.join(', ') + ']';
+      }
+    } else if (!value) {
+      let next = lineIdx + 1;
+      const removeLines = [];
+      let totalItems = 0;
+      while (next < profile.end && index.lines[next].startsWith(prefix + '  - ')) {
+        totalItems++;
+        let id = null;
+        try { id = identifier(index.lines[next].slice(prefix.length + 4)); } catch {}
+        if (id === 'routehud') removeLines.push(next);
+        next++;
+      }
+      if (removeLines.length > 0) {
+        for (const idx of removeLines.reverse()) index.lines.splice(idx, 1);
+        if (removeLines.length === totalItems) index.lines[lineIdx] = prefix + 'override: []';
+      }
+    }
+  }
+  changes.push({ file, before: raw, after: index.serialize() });
+
+  const catalog = safePath(base, 'override.yaml');
+  const previous = existing(catalog);
+  if (previous !== null) {
+    const overrides = indexYaml(previous, 'id', false);
+    const item = overrides.entries.find(e => e.id === 'routehud');
+    if (item) {
+      check(field(item, 'name') === 'RouteHUD' && field(item, 'type') === 'local' &&
+        field(item, 'ext') === 'js', '同名覆写非 RouteHUD 创建，已保留。');
+      overrides.lines.splice(item.start, item.end - item.start);
+      if (overrides.entries.length === 1) overrides.lines[overrides.header] = 'items: []';
+      changes.push({ file: catalog, before: previous, after: overrides.serialize() });
+    }
+  }
+
+  const scriptFile = safePath(base, 'override/routehud.js');
+  const old = existing(scriptFile);
+  if (old !== null) {
+    check(isManaged(old), '同名脚本由其他程序管理，已保留。');
+    changes.push({ file: scriptFile, before: old, after: null });
+  }
+  return commitFiles(changes);
+}
+
+function uninstallVerge({ base, file }) {
+  const raw = read(file);
+  const index = indexYaml(raw, 'uid', false);
+  const changes = [];
+  const seen = new Set();
+  for (const item of index.entries) {
+    try {
+      if (field(item, 'type') !== 'script') continue;
+      const name = field(item, 'file');
+      if (!/^[\w-]+\.js$/i.test(name)) continue;
+      const target = safePath(base, path.join('profiles', name));
+      if (seen.has(target)) continue;
+      seen.add(target);
+      const before = existing(target);
+      if (before && isManaged(before)) {
+        changes.push({ file: target, before, after: VERGE_EMPTY_SCRIPT });
+      }
+    } catch {}
+  }
+  if (!changes.length) return false;
+  return commitFiles(changes);
+}
+
+function uninstallFlClash({ base }) {
+  const { DatabaseSync } = require('node:sqlite');
+  const file = safePath(base, 'database.sqlite');
+  check(fs.existsSync(file));
+  const db = new DatabaseSync(file);
+  const filesToDelete = [];
+  try {
+    const scripts = db.prepare('SELECT CAST(id AS TEXT) AS id FROM scripts').all();
+    const managedIds = [];
+    for (const s of scripts) {
+      if (!/^\d+$/.test(s.id)) continue;
+      const scriptFile = safePath(base, 'scripts/' + s.id + '.js');
+      const content = existing(scriptFile);
+      if (content && isManaged(content)) {
+        managedIds.push(s.id);
+        filesToDelete.push(scriptFile);
+      }
+    }
+    if (!managedIds.length) return false;
+    db.prepare('VACUUM INTO ?').run(file + '.routehud-backup-' + randomUUID());
+    db.exec('BEGIN IMMEDIATE');
+    const clearProfile = db.prepare('UPDATE profiles SET script_id = NULL WHERE CAST(script_id AS TEXT) = ?');
+    const deleteScript = db.prepare('DELETE FROM scripts WHERE CAST(id AS TEXT) = ?');
+    for (const id of managedIds) {
+      clearProfile.run(id);
+      deleteScript.run(id);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw error;
+  } finally { db.close(); }
+  for (const f of filesToDelete) {
+    try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+  }
+  return true;
+}
+
+function uninstallClash({ base }) {
+  const file = safePath(base, 'parsers.yaml');
+  const before = existing(file);
+  if (before === null) return false;
+  const nl = before.includes('\r\n') ? '\r\n' : '\n';
+  const lines = before.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const header = lines.findIndex(line => /^parsers:\s*(?:\[\])?\s*$/.test(line));
+  check(header >= 0);
+  let removed = false;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^  # RouteHUD begin ([0-9a-f]+)$/.exec(lines[i]);
+    if (!m) continue;
+    const endMarker = '  # RouteHUD end ' + m[1];
+    const last = lines.indexOf(endMarker, i + 1);
+    check(last > i && lines[i + 3]?.startsWith('      // RouteHUD') &&
+      lines.slice(i + 3, last).every(l => l.startsWith('      ')));
+    lines.splice(i, last - i + 1);
+    removed = true;
+    i--;
+  }
+  if (!removed) return false;
+  const hasEntries = lines.slice(header + 1).some(l => l.trim() && !l.trimStart().startsWith('#'));
+  if (!hasEntries) lines[header] = 'parsers: []';
+  const after = (before.startsWith('\uFEFF') ? '\uFEFF' : '') + lines.join(nl);
+  return commitFiles([{ file, before, after }]);
+}
+
+export function uninstallOverride(plan) {
+  if (plan.id === 'clash-for-windows') return uninstallClash(plan);
+  if (plan.id === 'flclash') return uninstallFlClash(plan);
+  if (plan.id === 'clash-verge-rev') return uninstallVerge(plan);
+  return uninstallParty(plan);
+}
+
 export function createInstaller(root, readScript, running, home) {
   let task = null;
   let checking = false;
-  const status = () => task && ({ id: task.id, status: task.status, message: task.message });
+  const status = () => task && ({ id: task.id, action: task.action || 'bind', status: task.status, message: task.message });
   function fail(job, error) {
     job.status = 'error';
-    job.message = error instanceof SetupError ? error.message : '安装失败，请检查客户端版本、配置文件和访问权限。';
+    job.message = error instanceof SetupError ? error.message
+      : (job.action === 'unbind' ? '还原失败，请检查客户端配置文件和访问权限。' : '安装失败，请检查客户端版本、配置文件和访问权限。');
   }
   async function checkPending() {
     if (!task || task.status !== 'waiting' || checking) return;
     checking = true;
     const job = task;
     try {
-      if (Date.now() >= job.expires) throw new SetupError('等待退出已超时，请重新添加。');
+      if (Date.now() >= job.expires) throw new SetupError('等待退出已超时，请重新操作。');
       let active;
       try {
         active = await running(job.id);
@@ -360,7 +658,19 @@ export function createInstaller(root, readScript, running, home) {
       }
       if (job !== task) return;
       if (active) {
-        job.message = '请从托盘正常退出 ' + clients.get(job.id).name + '，保持 RouteHUD 后台运行。退出后会自动绑定，等待最多 10 分钟。';
+        job.message = job.action === 'unbind'
+          ? '请从托盘正常退出 ' + clients.get(job.id).name + '，保持 RouteHUD 后台运行。退出后会自动解除绑定并还原配置，等待最多 10 分钟。'
+          : '请从托盘正常退出 ' + clients.get(job.id).name + '，保持 RouteHUD 后台运行。退出后会自动绑定，等待最多 10 分钟。';
+        return;
+      }
+      if (job.action === 'unbind') {
+        const plan = planUninstall(root, job.id, home);
+        check(plan.base === job.base, '客户端配置目录已变化，请重新确认。');
+        const changed = uninstallOverride(plan);
+        job.status = 'uninstalled';
+        job.message = changed
+          ? '已解除 RouteHUD 覆写绑定并恢复原配置（已自动备份）。重新打开客户端即可恢复原订阅分流。'
+          : '未检测到 RouteHUD 覆写绑定，当前配置已是干净状态。';
         return;
       }
       const plan = planOverride(root, job.id, home);
@@ -379,7 +689,7 @@ export function createInstaller(root, readScript, running, home) {
     check: checkPending,
     async start(id) {
       if (task?.status === 'waiting') {
-        check(task.id === id, '请先取消正在等待的安装。');
+        check(task.id === id && task.action === 'bind', '请先取消正在等待的操作。');
         return status();
       }
       let plan;
@@ -387,19 +697,40 @@ export function createInstaller(root, readScript, running, home) {
         plan = planOverride(root, id, home);
       } catch (err) {
         if (!clients.has(id)) throw err;
-        task = { id };
+        task = { id, action: 'bind' };
         fail(task, err);
         return status();
       }
       task = {
-        id, profile: plan.profile, base: plan.base, status: 'waiting', expires: Date.now() + 10 * 60_000,
+        id, action: 'bind', profile: plan.profile, base: plan.base, status: 'waiting', expires: Date.now() + 10 * 60_000,
+        message: '正在确认客户端运行状态…',
+      };
+      await checkPending();
+      return status();
+    },
+    async startUninstall(id) {
+      if (task?.status === 'waiting') {
+        check(task.id === id && task.action === 'unbind', '请先取消正在等待的操作。');
+        return status();
+      }
+      let plan;
+      try {
+        plan = planUninstall(root, id, home);
+      } catch (err) {
+        if (!clients.has(id)) throw err;
+        task = { id, action: 'unbind' };
+        fail(task, err);
+        return status();
+      }
+      task = {
+        id, action: 'unbind', base: plan.base, status: 'waiting', expires: Date.now() + 10 * 60_000,
         message: '正在确认客户端运行状态…',
       };
       await checkPending();
       return status();
     },
     verify(id) {
-      if (task && task.id === id && task.status === 'installed') {
+      if (task && task.id === id && task.action === 'bind' && task.status === 'installed') {
         task.status = 'verified';
         task.message = '检测到 RouteHUD 兜底组和 8 个固定节点槽位。';
       }

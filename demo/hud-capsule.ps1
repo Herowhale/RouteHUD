@@ -598,7 +598,8 @@ $script:ownHwnd = [IntPtr]::Zero
 
 $script:theme = "light"            # "light" (苹果磨砂白) | "dark" (黑曜石暗夜)
 $script:displayMode = "fade"       # "fade" (悬停淡入) | "always" (常驻显示) | "peek" (顶边半隐藏)
-$script:allWindowsMode = $true     # $true = 全部可见窗口都显示 | $false = 仅当前选中主窗口显示
+$script:hudEnabled = $true         # $false = 彻底关闭桌面悬浮胶囊（仅使用 Web 面板）
+$script:allWindowsMode = $false    # $true = 全部可见窗口都显示 | $false = 仅当前选中主窗口显示（默认）
 $script:horizontalRatio = 0.50
 $script:islandState = "compact"
 $script:suppressCombo = $false
@@ -623,6 +624,8 @@ $script:appsTask = $null
 $script:statusTask = $null
 $script:postTask = $null
 $script:postProc = ""
+$script:settingsPost = $null
+$script:settingsContent = $null
 
 $wa = [System.Windows.SystemParameters]::PrimaryScreenWidth
 $win.Left = [Math]::Floor(($wa - $win.Width) / 2)
@@ -912,7 +915,7 @@ function Get-RouteDisplayForHwnd([IntPtr]$hwnd) {
 }
 
 function Sync-AllWindowMiniPills([IntPtr]$activeFg) {
-    if (-not $script:allWindowsMode) {
+    if (-not $script:hudEnabled -or -not $script:allWindowsMode) {
         if ($script:miniPool.Count -gt 0) { Clear-AllMiniPills }
         return
     }
@@ -998,6 +1001,9 @@ function Update-OpacityAndModeText {
     $sLbl = if ($script:allWindowsMode) { "全部窗口" } else { "仅当前窗" }
     $btnModeToggle.Content = $mLbl
     $btnScopeToggle.Content = $sLbl
+    if ($script:miEnabled) {
+        $script:miEnabled.Text = if ($script:hudEnabled) { "桌面灵动岛：已开启（点此彻底关闭）" } else { "桌面灵动岛：已关闭（点此开启）" }
+    }
     if ($script:miMode) { $script:miMode.Text = "显示模式：$mLbl（点此切换）" }
     if ($script:miScope) { $script:miScope.Text = "显示范围：$sLbl（点此切换）" }
 
@@ -1085,8 +1091,41 @@ function Hide-TrackedIsland {
     else { Set-IslandState "compact" }
 }
 
+function Apply-HudSettings($settings) {
+    if ($null -eq $settings) { return }
+    if ($null -ne $settings.hud_enabled) {
+        $nextEnabled = [bool]$settings.hud_enabled
+        if ($script:hudEnabled -ne $nextEnabled) {
+            $script:hudEnabled = $nextEnabled
+            if (-not $script:hudEnabled) {
+                Clear-AllMiniPills
+                Hide-TrackedIsland
+            }
+        }
+    }
+    if ($settings.hud_scope -eq "all" -or $settings.hud_scope -eq "active") {
+        $nextAll = ($settings.hud_scope -eq "all")
+        if ($script:allWindowsMode -ne $nextAll) {
+            $script:allWindowsMode = $nextAll
+            if (-not $script:allWindowsMode) { Clear-AllMiniPills }
+        }
+    }
+    Update-OpacityAndModeText
+}
+
+function Send-HudSettings($payload) {
+    if ($script:settingsPost) { return }
+    try {
+        $json = $payload | ConvertTo-Json -Compress
+        $script:settingsContent = New-Object System.Net.Http.StringContent($json, [System.Text.Encoding]::UTF8, "application/json")
+        $script:settingsPost = $script:httpClient.PostAsync("$apiBase/api/hud/settings", $script:settingsContent)
+    } catch {
+        if ($script:settingsContent) { $script:settingsContent.Dispose(); $script:settingsContent = $null }
+    }
+}
+
 function Start-BackendPoll {
-    if (-not $script:hiddenTask -and -not $script:hidePost) {
+    if (-not $script:hiddenTask -and -not $script:hidePost -and -not $script:settingsPost) {
         $script:hiddenTask = $script:httpClient.GetStringAsync("$apiBase/api/hud/hidden")
     }
     if ($null -eq $script:statusTask) {
@@ -1104,11 +1143,25 @@ function Harvest-AsyncTasks {
         try {
             $settings = $script:hiddenTask.GetAwaiter().GetResult() | ConvertFrom-Json
             Set-HiddenApps $settings.hidden_apps
+            Apply-HudSettings $settings
         } catch {
             # Keep the last known exclusions while the backend restarts.
             $script:visibilityLoaded = $true
         }
         $script:hiddenTask = $null
+    }
+    if ($script:settingsPost -and $script:settingsPost.IsCompleted) {
+        $response = $null
+        try {
+            $response = $script:settingsPost.GetAwaiter().GetResult()
+            [void]$response.EnsureSuccessStatusCode()
+            $settings = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+            Apply-HudSettings $settings
+        } catch {} finally {
+            if ($response) { $response.Dispose() }
+            if ($script:settingsContent) { $script:settingsContent.Dispose(); $script:settingsContent = $null }
+            $script:settingsPost = $null
+        }
     }
     if ($script:hidePost -and $script:hidePost.IsCompleted) {
         $response = $null
@@ -1294,10 +1347,22 @@ function Cycle-DisplayMode {
     } else { Update-OpacityAndModeText }
 }
 
+function Toggle-HudEnabled {
+    $script:hudEnabled = -not $script:hudEnabled
+    if (-not $script:hudEnabled) {
+        Clear-AllMiniPills
+        Hide-TrackedIsland
+    }
+    Update-OpacityAndModeText
+    Send-HudSettings @{ enabled = $script:hudEnabled }
+    Write-Log ("HUD enabled switched: hudEnabled=" + $script:hudEnabled)
+}
+
 function Toggle-ScopeMode {
     $script:allWindowsMode = -not $script:allWindowsMode
     if (-not $script:allWindowsMode) { Clear-AllMiniPills }
     Update-OpacityAndModeText
+    Send-HudSettings @{ scope = $(if ($script:allWindowsMode) { "all" } else { "active" }) }
     Write-Log ("Scope switched: allWindowsMode=" + $script:allWindowsMode)
 }
 
@@ -1316,7 +1381,9 @@ $trayIcon.Icon = [System.Drawing.SystemIcons]::Application
 $trayIcon.Visible = $true
 
 $trayMenu = New-Object System.Windows.Forms.ContextMenuStrip
-$script:miScope = $trayMenu.Items.Add("显示范围：全部窗口（点此切换）")
+$script:miEnabled = $trayMenu.Items.Add("桌面灵动岛：已开启（点此彻底关闭）")
+$script:miEnabled.Add_Click({ Toggle-HudEnabled })
+$script:miScope = $trayMenu.Items.Add("显示范围：仅当前窗（点此切换）")
 $script:miScope.Add_Click({ Toggle-ScopeMode })
 $script:miTheme = $trayMenu.Items.Add("主题：苹果磨砂白（切换暗夜）")
 $script:miTheme.Add_Click({ Toggle-Theme })
@@ -1581,6 +1648,11 @@ $posTimer.Add_Tick({
     try {
         Harvest-AsyncTasks
         if (-not $script:visibilityLoaded -or $script:isDragging -or $script:ownHwnd -eq [IntPtr]::Zero) { return }
+        if (-not $script:hudEnabled) {
+            if ($script:miniPool.Count -gt 0) { Clear-AllMiniPills }
+            Hide-TrackedIsland
+            return
+        }
 
         $over = $islandShell.IsMouseOver -or $nodeCombo.IsDropDownOpen
         if ($script:islandState -eq "expanded" -and -not $over) {

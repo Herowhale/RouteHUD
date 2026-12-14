@@ -9,7 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { clientRunning, createInstaller, installerClients } from './override-installer.mjs';
+import { clientRunning, createInstaller, inspectOverrides, installerClients } from './override-installer.mjs';
 import { getAppNodes, getFallbackSelection, matchesAppRule } from './routing-options.mjs';
 import { checkNodePurity, createExitProbe, probeNodes } from './node-probe.mjs';
 import fs from 'node:fs';
@@ -24,14 +24,38 @@ const SLOT_COUNT = 8;
 
 const STATE_PATH = path.join(process.env.APPDATA || '.', 'RouteLens', 'state.json');
 const OVERRIDE_PATH = path.resolve(__dirname, '../mihomo-override/flclash-routelens.js');
+const CAPSULE_PS1 = path.join(__dirname, 'hud-capsule.ps1');
 const HTML_PATH = path.join(__dirname, 'index.html');
+let capsuleLaunching = false;
+function launchCapsuleIfStopped() {
+  if (process.platform !== 'win32' || capsuleLaunching || !fs.existsSync(CAPSULE_PS1)) return;
+  capsuleLaunching = true;
+  const child = spawn(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', CAPSULE_PS1],
+    { detached: true, stdio: 'ignore', windowsHide: true }
+  );
+  child.unref();
+  setTimeout(() => { capsuleLaunching = false; }, 2000).unref();
+}
 const setupToken = randomUUID();
 const installer = createInstaller(process.env.APPDATA, () => fs.readFileSync(OVERRIDE_PATH, 'utf8'),
   async id => clientRunning(id, await windowsProcesses()), process.env.USERPROFILE);
 setInterval(() => { void installer.check(); }, 2000).unref();
 
-function setupStatus() {
-  return { clients: installerClients(process.env.APPDATA, process.env.USERPROFILE), task: installer.status() };
+let bindingsCache = { at: 0, value: [] };
+function readOverrideBindings(force = false) {
+  const now = Date.now();
+  if (!force && now - bindingsCache.at < 3000) return bindingsCache.value;
+  bindingsCache = { at: now, value: inspectOverrides(process.env.APPDATA, process.env.USERPROFILE) };
+  return bindingsCache.value;
+}
+function setupStatus(force = false) {
+  return {
+    clients: installerClients(process.env.APPDATA, process.env.USERPROFILE),
+    bindings: readOverrideBindings(force),
+    task: installer.status(),
+  };
 }
 
 const seenApps = new Map();
@@ -112,7 +136,7 @@ function resolveFriendlyName(processName, processPath) {
   if (processPath && !processPath.startsWith('\\\\') && fs.existsSync(processPath) && !pendingMetaPaths.has(processPath)) {
     pendingMetaPaths.add(processPath);
     const ps = "$v=(Get-Item -LiteralPath $env:RH_TARGET_PATH).VersionInfo; if($v.FileDescription){$v.FileDescription}elseif($v.ProductName){$v.ProductName}";
-    execFile('powershell', ['-NoProfile', '-Command', ps], { timeout: 3000, env: { ...process.env, RH_TARGET_PATH: processPath } }, (err, stdout) => {
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 3000, env: { ...process.env, RH_TARGET_PATH: processPath } }, (err, stdout) => {
       pendingMetaPaths.delete(processPath);
       const val = !err && stdout ? stdout.trim() : '';
       friendlyNameCache.set(processPath, val || processName);
@@ -127,6 +151,8 @@ function defaultState() {
     controller_url: null,
     secret: null,
     default_mode: 'proxy',
+    hud_enabled: true,
+    hud_scope: 'active',
     hidden_apps: [],
     route_drafts: {},
     app_routes: {},
@@ -146,6 +172,8 @@ function loadState() {
     return {
       ...defaultState(),
       ...parsed,
+      hud_enabled: typeof parsed.hud_enabled === 'boolean' ? parsed.hud_enabled : true,
+      hud_scope: parsed.hud_scope === 'all' || parsed.hud_scope === 'active' ? parsed.hud_scope : 'active',
       route_drafts: parsed.route_drafts && typeof parsed.route_drafts === 'object' ? parsed.route_drafts : {},
       hidden_apps: Array.isArray(parsed.hidden_apps)
         ? [...new Set(parsed.hidden_apps.filter(validHudApp).map(name => name.toLowerCase()))] : [],
@@ -804,7 +832,46 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/hud/hidden' && req.method === 'GET') {
-      return sendJson(res, 200, { hidden_apps: loadState().hidden_apps });
+      const state = loadState();
+      return sendJson(res, 200, {
+        hidden_apps: state.hidden_apps,
+        hud_enabled: state.hud_enabled,
+        hud_scope: state.hud_scope,
+      });
+    }
+    if (p === '/api/hud/settings' && req.method === 'GET') {
+      const state = loadState();
+      return sendJson(res, 200, {
+        hud_enabled: state.hud_enabled,
+        hud_scope: state.hud_scope,
+        hidden_apps: state.hidden_apps,
+      });
+    }
+    if (p === '/api/hud/settings' && req.method === 'POST') {
+      const body = await readJson(req);
+      const { enabled, scope } = body || {};
+      if (enabled !== undefined && typeof enabled !== 'boolean') {
+        return sendJson(res, 400, { error: 'enabled 必须是布尔值' });
+      }
+      if (scope !== undefined && scope !== 'active' && scope !== 'all') {
+        return sendJson(res, 400, { error: 'scope 仅支持 active 或 all' });
+      }
+      const next = await withStateLock(() => {
+        const state = loadState();
+        let changed = false;
+        if (typeof enabled === 'boolean' && state.hud_enabled !== enabled) {
+          state.hud_enabled = enabled;
+          changed = true;
+        }
+        if ((scope === 'active' || scope === 'all') && state.hud_scope !== scope) {
+          state.hud_scope = scope;
+          changed = true;
+        }
+        if (changed) saveState(state);
+        return { hud_enabled: state.hud_enabled, hud_scope: state.hud_scope, hidden_apps: state.hidden_apps };
+      });
+      if (enabled === true) launchCapsuleIfStopped();
+      return sendJson(res, 200, next);
     }
     if (p === '/api/hud/hidden' && req.method === 'POST') {
       const { processName, hidden } = await readJson(req);
@@ -848,7 +915,7 @@ const server = http.createServer(async (req, res) => {
       const { step, clientId } = await readJson(req);
       if (step === 'cancel') {
         installer.cancel(clientId);
-        return sendJson(res, 200, setupStatus());
+        return sendJson(res, 200, setupStatus(true));
       }
       if (step === 'bind') {
         if (!installerClients(process.env.APPDATA, process.env.USERPROFILE).some(c => c.id === clientId)) {
@@ -856,9 +923,20 @@ const server = http.createServer(async (req, res) => {
         }
         try {
           await installer.start(clientId);
-          return sendJson(res, 200, setupStatus());
+          return sendJson(res, 200, setupStatus(true));
         } catch {
           return sendJson(res, 409, { error: '请检查当前订阅和其他待安装任务。无法识别配置时可使用手动导入。' });
+        }
+      }
+      if (step === 'unbind') {
+        if (!installerClients(process.env.APPDATA, process.env.USERPROFILE).some(c => c.id === clientId)) {
+          return sendJson(res, 400, { error: '未找到此客户端支持的配置目录。' });
+        }
+        try {
+          await installer.startUninstall(clientId);
+          return sendJson(res, 200, setupStatus(true));
+        } catch {
+          return sendJson(res, 409, { error: '请先取消正在等待的操作，或检查客户端配置目录权限。' });
         }
       }
       if (step !== 'controller' || clientId !== 'flclash' || installer.status()?.status === 'waiting') {
@@ -869,6 +947,19 @@ const server = http.createServer(async (req, res) => {
       child.on('error', () => {});
       child.unref();
       return sendJson(res, 200, { message: '已启动 FlClash 控制器配置向导。' });
+    }
+
+    if (p === '/api/app/shutdown' && req.method === 'POST') {
+      if (!hostHeader || req.headers.origin !== 'http://' + hostHeader ||
+          req.headers['x-routehud-setup'] !== setupToken) {
+        return sendJson(res, 403, { error: '请刷新本机 RouteHUD 面板再试。' });
+      }
+      sendJson(res, 200, { ok: true, message: 'RouteHUD 后台服务正在停止…' });
+      setTimeout(() => {
+        try { server.close(); } catch {}
+        process.exit(0);
+      }, 200);
+      return;
     }
 
     // Follow the real MATCH selector. A stale UI may not write into a different profile.
@@ -1030,6 +1121,8 @@ const server = http.createServer(async (req, res) => {
           nodes: prox.nodes,
           groups: prox.groups,
           setup: setupStatus(),
+          hud_enabled: state.hud_enabled,
+          hud_scope: state.hud_scope,
           hidden_apps: state.hidden_apps,
           node_test: testProgress(),
           node_delays: hud ? undefined : nodeDelays,
@@ -1063,6 +1156,8 @@ const server = http.createServer(async (req, res) => {
           nodes: [],
           groups: [],
           setup: setupStatus(),
+          hud_enabled: state.hud_enabled,
+          hud_scope: state.hud_scope,
           hidden_apps: state.hidden_apps,
           node_test: testProgress(),
           node_delays: nodeDelays,

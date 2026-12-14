@@ -37,7 +37,7 @@ fs.copyFileSync(PREFS_PATH, backupPath);
 console.log('      已备份到:', backupPath);
 
 console.log('[2/4] 暂时退出 FlClash（约 3 秒）...');
-try { execSync('taskkill /IM FlClash.exe /F', { stdio: 'ignore' }); } catch {}
+try { execSync('taskkill /IM FlClash.exe /F', { stdio: 'ignore', windowsHide: true }); } catch {}
 await new Promise((r) => setTimeout(r, 2500));
 
 console.log('[3/4] 写入 external-controller = 127.0.0.1:9090 并保留/生成随机密钥...');

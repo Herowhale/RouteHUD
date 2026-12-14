@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { planOverride, installOverride, createInstaller } from './override-installer.mjs';
+import { planOverride, installOverride, inspectOverrides, planUninstall, uninstallOverride, createInstaller } from './override-installer.mjs';
 
 function fixture(t, dir) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'RouteHUD-bind-'));
@@ -134,4 +134,75 @@ test('a failed process scan defers the install without touching files and retrie
   assert.equal(installer.status().status, 'installed');
   installer.verify('sparkle');
   assert.equal(installer.status().status, 'verified');
+});
+
+test('inspectOverrides and uninstallOverride cleanly restore Sparkle/Party, Verge, FlClash, and CFW', async t => {
+  // 1. Sparkle
+  const sp = fixture(t, 'sparkle');
+  sp.put('profile.yaml', profile);
+  sp.put('override.yaml', 'items:\n  - id: existing\n    name: User\n    type: local\n    ext: yaml\n');
+  installOverride(planOverride(sp.root, 'sparkle'), script);
+  assert.equal(inspectOverrides(sp.root)[0].bound, true);
+  assert.equal(uninstallOverride(planUninstall(sp.root, 'sparkle')), true);
+  assert.equal(inspectOverrides(sp.root)[0].bound, false);
+  assert.doesNotMatch(sp.read('profile.yaml'), /routehud/);
+  assert.match(sp.read('profile.yaml'), /- existing/);
+  assert.doesNotMatch(sp.read('override.yaml'), /id: routehud/);
+  assert.match(sp.read('override.yaml'), /id: existing/);
+  assert.equal(fs.existsSync(path.join(sp.base, 'override/routehud.js')), false);
+
+  // 2. Clash Verge Rev
+  const vg = fixture(t, 'io.github.clash-verge-rev.clash-verge-rev');
+  fs.mkdirSync(path.join(vg.base, 'profiles'));
+  vg.put('profiles.yaml', 'current: R1\nitems:\n- uid: S1\n  type: script\n  file: S1.js\n- uid: R1\n  type: remote\n  option:\n    script: S1\n');
+  vg.put('profiles/S1.js', 'function main(config) { return config; }\n');
+  installOverride(planOverride(vg.root, 'clash-verge-rev'), script);
+  assert.equal(inspectOverrides(vg.root)[0].bound, true);
+  assert.equal(uninstallOverride(planUninstall(vg.root, 'clash-verge-rev')), true);
+  assert.equal(inspectOverrides(vg.root)[0].bound, false);
+  assert.match(vg.read('profiles/S1.js'), /function main\(config\)/);
+  assert.doesNotMatch(vg.read('profiles/S1.js'), /RouteHUD/);
+
+  // 3. FlClash
+  const fl = fixture(t, 'com.follow/clash');
+  fl.put('shared_preferences.json', JSON.stringify({ 'flutter.config': '{"currentProfileId":123456789012345679}' }));
+  const dbFile = path.join(fl.base, 'database.sqlite');
+  const db = new DatabaseSync(dbFile);
+  db.exec('CREATE TABLE profiles(id INTEGER PRIMARY KEY, script_id INTEGER); CREATE TABLE scripts(id INTEGER PRIMARY KEY, label TEXT, last_update_time INTEGER, url TEXT, "order" INTEGER); INSERT INTO profiles VALUES (123456789012345679,NULL)');
+  db.close();
+  installOverride(planOverride(fl.root, 'flclash'), script);
+  assert.equal(inspectOverrides(fl.root)[0].bound, true);
+  assert.equal(uninstallOverride(planUninstall(fl.root, 'flclash')), true);
+  assert.equal(inspectOverrides(fl.root)[0].bound, false);
+  const dbAfter = new DatabaseSync(dbFile);
+  assert.equal(dbAfter.prepare('SELECT script_id FROM profiles WHERE id=123456789012345679').get().script_id, null);
+  assert.equal(dbAfter.prepare('SELECT count(*) AS n FROM scripts').get().n, 0);
+  dbAfter.close();
+
+  // 4. Clash for Windows
+  const cfw = fixture(t, '.config/clash');
+  fs.mkdirSync(path.join(cfw.base, 'profiles'));
+  cfw.put('profiles/list.yml', 'files:\n  - time: "001"\n    url: https://first.invalid/test\nindex: 0\n');
+  cfw.put('cfw-settings.yaml', '{}\n');
+  cfw.put('parsers.yaml', 'parsers:\n  - reg: example\n    code: user-code\n');
+  installOverride(planOverride(cfw.root, 'clash-for-windows', cfw.root), script);
+  assert.equal(inspectOverrides('', cfw.root)[0].bound, true);
+  assert.equal(uninstallOverride(planUninstall('', 'clash-for-windows', cfw.root)), true);
+  assert.equal(inspectOverrides('', cfw.root)[0].bound, false);
+  assert.match(cfw.read('parsers.yaml'), /user-code/);
+  assert.doesNotMatch(cfw.read('parsers.yaml'), /RouteHUD/);
+
+  // 5. Waiting uninstall via createInstaller
+  const waitDir = fixture(t, 'sparkle');
+  waitDir.put('profile.yaml', profile);
+  installOverride(planOverride(waitDir.root, 'sparkle'), script);
+  let active = true;
+  const inst = createInstaller(waitDir.root, () => script, async () => active);
+  const s1 = await inst.startUninstall('sparkle');
+  assert.equal(s1.status, 'waiting');
+  assert.equal(s1.action, 'unbind');
+  active = false;
+  await inst.check();
+  assert.equal(inst.status().status, 'uninstalled');
+  assert.equal(inspectOverrides(waitDir.root)[0].bound, false);
 });

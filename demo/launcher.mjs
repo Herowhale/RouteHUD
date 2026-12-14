@@ -167,7 +167,14 @@ function isCapsuleRunning() {
   }
 }
 
-function ensureCapsule() {
+async function ensureCapsule() {
+  try {
+    const hud = await getJson('/api/hud/settings');
+    if (hud && hud.hud_enabled === false) {
+      console.log('[OK] 桌面悬浮胶囊已在设置中关闭（可在 Web 面板「灵动岛设置」中重新开启）');
+      return;
+    }
+  } catch {}
   if (isCapsuleRunning()) {
     console.log('[OK] RouteHUD 悬浮胶囊已在运行');
     return;
@@ -178,7 +185,7 @@ function ensureCapsule() {
     [
       '-NoProfile',
       '-Command',
-      "Start-Process powershell -ArgumentList @('-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',('\"' + $env:RH_CAPSULE_PS1 + '\"')) -WindowStyle Minimized",
+      "Start-Process powershell -ArgumentList @('-NoProfile','-NonInteractive','-STA','-ExecutionPolicy','Bypass','-File',('\"' + $env:RH_CAPSULE_PS1 + '\"')) -WindowStyle Hidden",
     ],
     { windowsHide: true, env: { ...process.env, RH_CAPSULE_PS1: CAPSULE_PS1 } }
   );
@@ -192,7 +199,7 @@ if (!serverOk) process.exit(1);
 if (process.argv.includes('--setup-flclash')) {
   await ensureFlClashReady();
 }
-ensureCapsule();
+await ensureCapsule();
 
 if (process.argv.includes('--panel')) {
   spawn('cmd', ['/c', 'start', '', BASE_URL + '/'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();

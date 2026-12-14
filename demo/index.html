@@ -561,13 +561,15 @@
         </div>
 
         <div class="card setup" id="installManager" hidden>
-          <div class="card-title">一键添加 RouteHUD 覆写</div>
-          <p class="discovery-help">按当前订阅绑定。启用后会替换该订阅的域名和 IP 分流规则，保留局域网直连。写入前自动备份。</p>
+          <div class="card-title">一键绑定 / 还原 RouteHUD 覆写</div>
+          <p class="discovery-help">按当前订阅绑定。启用后会替换该订阅的域名和 IP 分流规则，保留局域网直连。写入和还原前均会自动备份。</p>
           <div class="row">
-            <select class="select" aria-label="要绑定覆写的客户端" id="installClient"></select>
+            <select class="select" aria-label="要管理覆写的客户端" id="installClient"></select>
             <button class="btn primary" id="installSelected">一键添加并绑定</button>
+            <button class="btn danger" id="uninstallSelected">一键解除绑定并还原</button>
           </div>
           <p class="discovery-help" id="installHint"></p>
+          <div id="overrideBindingsList" style="margin-top:12px" aria-live="polite"></div>
         </div>
         <div class="cards-2" id="clientsGrid"></div>
 
@@ -604,11 +606,45 @@
           </div>
           <pre id="overrideScriptPre">加载中…</pre>
         </details>
+
+        <div class="card" style="margin-top:16px" id="uninstallCard">
+          <div class="card-hd">
+            <div class="card-title">还原与卸载 RouteHUD</div>
+            <span class="badge" id="uninstallSummaryBadge">检测中…</span>
+          </div>
+          <div style="color:var(--muted);font-size:12.5px;line-height:1.85;margin-bottom:12px">
+            1. <strong>解除客户端覆写</strong>：在上方点「一键解除绑定并还原」（或确认所有客户端状态均显示「未绑定 / 已还原」），重新打开代理客户端即可恢复原订阅分流。<br/>
+            2. <strong>关于 TUN 模式</strong>：RouteHUD <strong>不会</strong>修改或开启代理客户端的 TUN 开关；如果退出后仍感觉像开了 TUN，请在代理客户端设置中检查 TUN 开关，或确认覆写已解除并重启客户端。<br/>
+            3. <strong>停止服务与删除文件</strong>：点击下方按钮停止后台服务（托盘图标可右键退出灵动岛），然后直接删除 RouteHUD 便携包目录；如需清除本地策略记录，可删除 <code>%APPDATA%\RouteLens</code>。
+          </div>
+          <div class="row">
+            <button class="btn danger" id="shutdownAppBtn" type="button">停止 RouteHUD 后台服务</button>
+          </div>
+        </div>
       </section>
 
       <section class="view" id="view-hud">
+        <div class="card hud-settings" style="margin-bottom:16px">
+          <div class="card-hd">
+            <div class="card-title">桌面悬浮胶囊（灵动岛）</div>
+            <span class="badge" id="hudStatusBadge">读取中…</span>
+          </div>
+          <p class="discovery-help">可以彻底关闭窗口顶部的悬浮胶囊，只使用本 Web 面板管理分流；也可以控制胶囊仅在当前活动窗口显示，而不是所有窗口。设置自动保存，重启后继续生效。</p>
+          <div class="row" style="margin-top:12px;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div class="row" style="gap:8px">
+              <button class="btn primary" id="hudToggleBtn" type="button">关闭桌面灵动岛（仅用面板）</button>
+            </div>
+            <div class="row" style="gap:8px">
+              <span style="font-size:12px;color:var(--muted)">显示范围:</span>
+              <div class="seg" id="hudScopeSeg">
+                <button type="button" data-scope="active" class="active">仅当前活动窗口</button>
+                <button type="button" data-scope="all">全部可见窗口</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="card hud-settings">
-          <div class="card-title">隐藏灵动岛的应用</div>
+          <div class="card-title">按应用隐藏灵动岛</div>
           <p class="discovery-help">在胶囊上点「隐藏此应用」，或在这里添加进程名。设置适用于该应用的所有窗口，重启后仍生效。应用的网络分流规则会保留。</p>
           <form class="row" id="hideForm">
             <input class="input" id="hideName" aria-label="应用进程名" placeholder="输入进程名，如 WINWORD.exe" maxlength="255" required />
@@ -707,6 +743,55 @@
 
     const hudNames = new Map([['mspaint.exe', '画图'], ['winword.exe', 'Word']]);
     let hiddenKey = '';
+    function renderHudSettings(s) {
+      const enabled = s?.hud_enabled !== false;
+      const scope = s?.hud_scope === 'all' ? 'all' : 'active';
+      const badge = document.getElementById('hudStatusBadge');
+      const btn = document.getElementById('hudToggleBtn');
+      const seg = document.getElementById('hudScopeSeg');
+      if (badge) {
+        badge.className = 'badge ' + (enabled ? 'proxy' : 'warn');
+        badge.textContent = enabled ? '已开启' : '已彻底关闭（仅用面板）';
+      }
+      if (btn) {
+        btn.className = enabled ? 'btn danger' : 'btn primary';
+        btn.textContent = enabled ? '彻底关闭桌面灵动岛（仅用面板）' : '重新开启桌面灵动岛';
+      }
+      if (seg) {
+        seg.querySelectorAll('button').forEach(b => {
+          b.classList.toggle('active', b.dataset.scope === scope);
+          b.disabled = !enabled;
+        });
+      }
+    }
+
+    async function updateHudSettings(patch) {
+      try {
+        const data = await api('/api/hud/settings', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        if (statusData) {
+          statusData.hud_enabled = data.hud_enabled;
+          statusData.hud_scope = data.hud_scope;
+        }
+        renderHudSettings(data);
+        if (typeof patch.enabled === 'boolean') {
+          toast(patch.enabled ? '已重新开启桌面灵动岛' : '已彻底关闭桌面灵动岛（仅使用 Web 面板）');
+        } else if (patch.scope) {
+          toast(patch.scope === 'all' ? '已切换为全部可见窗口显示' : '已切换为仅当前活动窗口显示');
+        }
+      } catch (e) { toast(e.message); }
+    }
+
+    document.getElementById('hudToggleBtn').onclick = () => {
+      const enabled = statusData?.hud_enabled !== false;
+      updateHudSettings({ enabled: !enabled });
+    };
+    document.querySelectorAll('#hudScopeSeg button').forEach(btn => {
+      btn.onclick = () => updateHudSettings({ scope: btn.dataset.scope });
+    });
+
     function renderHiddenApps(names) {
       const key = JSON.stringify(names);
       if (key === hiddenKey) return;
@@ -1031,11 +1116,13 @@
     const installClient = document.getElementById('installClient');
     const installCurrent = document.getElementById('installCurrent');
     const installSelected = document.getElementById('installSelected');
+    const uninstallSelected = document.getElementById('uninstallSelected');
     const cancelInstall = document.getElementById('cancelInstall');
     const dismissInstall = document.getElementById('dismissInstall');
     let installBusy = false;
     let dismissedResult = '';
     let installOptionsKey = '';
+    let bindingsKey = '';
 
     function currentInstaller(s) {
       const id = s.clients?.find(c => c.active)?.id || s.controller_source;
@@ -1044,14 +1131,16 @@
 
     function updateInstallHint() {
       installSelected.disabled = !installClient.value || installClient.disabled;
+      uninstallSelected.disabled = !installClient.value || installClient.disabled;
       document.getElementById('installHint').textContent = installClient.value === 'clash-for-windows'
-        ? '实验支持。请先选中在线订阅，使用兼容的 mihomo 内核。绑定后需刷新订阅。'
-        : '若客户端正在运行，从托盘正常退出一次即可自动完成。看到绑定完成提示后再打开客户端。';
+        ? '实验支持。请先选中在线订阅，使用兼容的 mihomo 内核。绑定或还原后需刷新订阅。'
+        : '若客户端正在运行，从托盘正常退出一次即可自动完成。看到完成提示后再打开客户端。';
     }
     installClient.onchange = updateInstallHint;
 
     function renderInstaller(s) {
       const clients = s.setup?.clients || [];
+      const bindings = s.setup?.bindings || [];
       const active = currentInstaller(s);
       const task = s.setup?.task;
       const waiting = task?.status === 'waiting';
@@ -1059,7 +1148,7 @@
       if (key !== installOptionsKey) {
         installOptionsKey = key;
         const selected = installClient.value;
-        installClient.replaceChildren(new Option('请选择要绑定的客户端', ''), ...clients.map(c => new Option(c.name, c.id)));
+        installClient.replaceChildren(new Option('请选择要管理的客户端', ''), ...clients.map(c => new Option(c.name, c.id)));
         if (clients.some(c => c.id === selected)) installClient.value = selected;
         else if (active) installClient.value = active.id;
         else if (!s.connected && clients.length === 1) installClient.value = clients[0].id;
@@ -1068,13 +1157,40 @@
       installCurrent.hidden = !active;
       installCurrent.disabled = installClient.disabled = installBusy || !!waiting;
       updateInstallHint();
+
+      const bKey = JSON.stringify(bindings);
+      if (bKey !== bindingsKey) {
+        bindingsKey = bKey;
+        const listEl = document.getElementById('overrideBindingsList');
+        if (listEl) {
+          listEl.innerHTML = bindings.map(b => `
+            <div class="row hud-item">
+              <div><strong>${esc(b.name)}</strong> <span style="color:var(--muted);font-size:12px;margin-left:6px">${esc(b.detail)}</span></div>
+              <span class="badge ${b.bound ? 'warn' : 'direct'}">${b.bound ? '已绑定覆写' : '未绑定 / 已还原'}</span>
+            </div>`).join('');
+        }
+        const badge = document.getElementById('uninstallSummaryBadge');
+        if (badge) {
+          const boundCount = bindings.filter(b => b.bound).length;
+          badge.className = 'badge ' + (boundCount > 0 ? 'warn' : 'direct');
+          badge.textContent = boundCount > 0 ? `仍有 ${boundCount} 个客户端绑定覆写` : '所有客户端均未绑定 / 已还原';
+        }
+      }
+
       cancelInstall.disabled = installBusy;
       const result = document.getElementById('installResult');
       result.hidden = !task || dismissedResult === JSON.stringify(task);
       if (!task) return;
       const label = clients.find(c => c.id === task.id)?.name || task.id;
-      const status = { waiting: '等待退出', installed: '已绑定，等待验证', verified: '覆写已加载', error: '绑定失败' };
-      document.getElementById('installResultTitle').textContent = label + ' · ' + status[task.status];
+      const isUnbind = task.action === 'unbind';
+      const status = {
+        waiting: isUnbind ? '等待退出（准备还原）' : '等待退出',
+        installed: '已绑定，等待验证',
+        uninstalled: '已解除绑定并还原',
+        verified: '覆写已加载',
+        error: isUnbind ? '还原失败' : '绑定失败',
+      };
+      document.getElementById('installResultTitle').textContent = label + ' · ' + (status[task.status] || task.status);
       document.getElementById('installMessage').textContent = task.message;
       result.classList.toggle('err', task.status === 'error');
       result.classList.toggle('live', task.status !== 'error');
@@ -1118,6 +1234,24 @@
     }
     installCurrent.onclick = () => submitSetup('bind', currentInstaller(statusData)?.id);
     installSelected.onclick = () => submitSetup('bind', installClient.value);
+    uninstallSelected.onclick = () => {
+      const id = installClient.value;
+      if (!id) return;
+      const name = installClient.options[installClient.selectedIndex]?.text || id;
+      if (confirm(`确认解除 ${name} 中的 RouteHUD 覆写并还原原配置？\n（还原前会自动备份；若客户端正在运行，请从托盘正常退出一次。）`)) {
+        submitSetup('unbind', id);
+      }
+    };
+    document.getElementById('shutdownAppBtn').onclick = async () => {
+      if (!confirm('确认停止 RouteHUD 后台服务？停止后本页面将断开连接。')) return;
+      try {
+        await api('/api/app/shutdown', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-RouteHUD-Setup': '__ROUTEHUD_SETUP_TOKEN__' },
+          body: '{}',
+        });
+        toast('RouteHUD 后台服务已停止，可关闭本页面。');
+      } catch (e) { toast(e.message); }
+    };
     cancelInstall.onclick = () => submitSetup('cancel', statusData.setup?.task?.id);
     dismissInstall.onclick = () => {
       dismissedResult = JSON.stringify(statusData.setup?.task);
@@ -1402,6 +1536,7 @@
       }
 
       renderConnection(s);
+      renderHudSettings(s);
       renderHiddenApps(s.hidden_apps || []);
       const ready = canRoute(s);
       for (const id of ['routingControls', 'manualInput', 'manualAddBtn']) {
